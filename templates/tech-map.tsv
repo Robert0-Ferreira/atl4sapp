@@ -1,0 +1,6 @@
+# regex (minusculas)<TAB>categoria: language|framework|waf|cdn|server|other. Primeira correspondencia vence.
+^(php|asp\.net|asp|java|jsp|python|ruby|node\.js|perl|coldfusion|go|scala|kotlin)$	language
+sucuri|modsecurity|wordfence|barracuda|fortiweb|aws waf|radware|big-ip|imperva|incapsula|netscaler|f5 asm|wallarm|azure waf	waf
+cloudflare|akamai|fastly|cloudfront|azure cdn|cdn77|stackpath|bunny|google cloud cdn|edgecast|cdn	cdn
+^(nginx|apache|apache http server|iis|microsoft-iis|litespeed|tomcat|apache tomcat|jetty|caddy|openresty|gunicorn|envoy|haproxy|kestrel|varnish|traefik|lighttpd)$	server
+laravel|symfony|django|flask|rails|spring|express|next\.js|nuxt|react|angular|vue|svelte|codeigniter|cakephp|yii|struts|wordpress|drupal|joomla|magento|asp\.net mvc|blazor|ember|gatsby|strapi|grafana	framework

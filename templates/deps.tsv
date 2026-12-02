@@ -1,0 +1,12 @@
+# nome<TAB>método(go|pipx)<TAB>pacote<TAB>versão mínima ('-' = sem checagem). Mínimos conservadores: ajuste à sua realidade.
+katana	go	github.com/projectdiscovery/katana/cmd/katana	1.0.0
+httpx	go	github.com/projectdiscovery/httpx/cmd/httpx	1.3.0
+dnsx	go	github.com/projectdiscovery/dnsx/cmd/dnsx	1.1.0
+gau	go	github.com/lc/gau/v2/cmd/gau	2.1.0
+waybackurls	go	github.com/tomnomnom/waybackurls	-
+hakrawler	go	github.com/hakluke/hakrawler	-
+subjs	go	github.com/lc/subjs	-
+unfurl	go	github.com/tomnomnom/unfurl	-
+gowitness	go	github.com/sensepost/gowitness	2.4.0
+uro	pipx	uro	1.0.0
+xnlinkfinder	pipx	xnLinkFinder	-

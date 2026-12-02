@@ -1,0 +1,22 @@
+# escopo(host|title|tech)<TAB>regex ERE (minúsculas)<TAB>tipo — acumula tipos; o primeiro é o primário
+host	(^|[.-])(api|apis|rest|gateway|gw|ws|graphql|gql|services?|svc|backend|bff)([0-9]*)([.-]|$)	API
+host	(^|[.-])(grafana|kibana|prometheus|metabase|superset|dashboard|dash|monitor|monitoring|status|zabbix|nagios|netdata|datadog)([.-]|$)	Dashboard
+host	(^|[.-])(auth|sso|login|logon|idp|oauth|oidc|id|identity|accounts?|keycloak|adfs|signin|cas|saml)([0-9]*)([.-]|$)	Authentication
+host	(^|[.-])(admin|adm|manage|management|console|backoffice|painel|panel|cpanel|control)([.-]|$)	Administration
+host	(^|[.-])(dev|develop|development|test|testing|stage|staging|stg|qa|uat|hml|hmg|homolog|homologacao|sandbox|preprod|pre|beta|lab)([0-9]*)([.-]|$)	Non-Production
+host	(^|[.-])(git|gitlab|github|bitbucket|jenkins|ci|cd|build|nexus|artifactory|sonar|jira|confluence|registry|harbor|argocd|drone)([.-]|$)	DevOps
+host	(^|[.-])(mail|webmail|smtp|imap|pop3?|mx|exchange|owa|autodiscover|email)([0-9]*)([.-]|$)	Mail
+host	(^|[.-])(vpn|remote|rdp|citrix|ssl-vpn|access|bastion|jump)([.-]|$)	Remote Access
+host	(^|[.-])(cdn|static|assets?|media|img|images?|files|download|downloads|content|storage|s3)([0-9]*)([.-]|$)	Static/CDN
+host	(^|[.-])(docs?|wiki|help|support|ajuda|kb|manual|developer|developers|devportal)([.-]|$)	Documentation
+host	(^|[.-])(db|sql|mysql|postgres|redis|mongo|elastic|elasticsearch|ldap|ftp|sftp|nfs|backup)([0-9]*)([.-]|$)	Data/Infrastructure
+host	(^|[.-])(pay|payment|payments|checkout|pagamentos?|boleto|pix|billing)([.-]|$)	Payments
+host	(^|[.-])(portal|app|apps|www|web|site|cliente|clientes|parceiros?|partner|partners|intranet|extranet)([0-9]*)([.-]|$)	Web Application
+title	grafana|kibana|prometheus|metabase|superset|zabbix|dashboard	Dashboard
+title	swagger|openapi|api documentation|redoc|graphiql|graphql	API
+title	sign in|log ?in|login|sso|single sign|keycloak|autentic|acesso	Authentication
+title	admin|painel|console	Administration
+title	jenkins|gitlab|sonarqube|nexus|artifactory	DevOps
+tech	grafana|kibana|prometheus	Dashboard
+tech	keycloak|okta|auth0	Authentication
+tech	jenkins|gitlab|sonarqube	DevOps

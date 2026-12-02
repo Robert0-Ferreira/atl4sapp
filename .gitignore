@@ -1,0 +1,9 @@
+# resultados de execução e dados de clientes NUNCA devem ir para o repositório
+apps/
+reports/
+findings/
+history/
+inputs/
+*.log
+*.tar.gz
+.atl4s.lock

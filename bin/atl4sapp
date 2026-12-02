@@ -1,0 +1,300 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  ATL4SAPP v1.1 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
+#  "O que existe dentro dos hosts descobertos pelo ATL4SDNS?"
+#
+#  Descobrir. Classificar. Organizar. Documentar.
+#  NÃO valida vulnerabilidades, NÃO executa exploits — isso é do futuro ATL4SVULN.
+# =============================================================================
+set -uo pipefail
+
+if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
+    echo "ATL4SAPP requer bash >= 4.4 (encontrado: $BASH_VERSION)" >&2; exit 1
+fi
+
+_self=$(readlink -f -- "${BASH_SOURCE[0]}") || { echo "não foi possível resolver o caminho do script" >&2; exit 1; }
+ATL4SAPP_HOME=${_self%/bin/*}
+[[ -d $ATL4SAPP_HOME/lib ]] || { echo "instalação corrompida: $ATL4SAPP_HOME/lib não existe" >&2; exit 1; }
+
+for _lib in helpers jsonx config project display scope parsing assets technologies discovery screenshots runs inventory report deps app; do
+    _f="$ATL4SAPP_HOME/lib/$_lib.sh"
+    [[ -r $_f && ! -L $_f ]] || { echo "biblioteca ausente/ilegível: $_f" >&2; exit 1; }
+    if [[ -n $(find "$_f" -maxdepth 0 \( -perm -0002 -o ! -user "$(id -u)" -a ! -user 0 \) 2>/dev/null) ]]; then
+        echo "permissão/propriedade insegura: $_f" >&2; exit 1
+    fi
+    # shellcheck source=/dev/null
+    source "$_f"
+done
+unset _lib _f _self
+
+# ----------------------------------------------------------------------------
+# Estado global (CLI)
+# ----------------------------------------------------------------------------
+PROFILE=""; COMPANY=""; TARGET_FILE=""; OUTPUT_DIR=""; INIT_NAME=""
+CLI_THREADS=""; CLI_RATE=""; CLI_TIMEOUT=""; CLI_APPS_PAR=""; CLI_VALIDATE=""
+CLI_GLOBAL_RL=""; CLI_GLOBAL_THR=""; CLI_INTERVAL=""; CLI_MAX_RUNS=""
+CLI_SCOPE_FILE=""; CLI_WHATWEB=0; NO_FAVICON=0; CONTINUOUS=0
+declare -a CLI_SCOPE_REGEX=() CLI_SCOPE_EXCLUDE=()
+ONLY_TOOLS=""; SKIP_TOOLS=""
+DRY_RUN=0; NO_PROBE=0; NO_SCREENSHOTS=0; NO_URO=0; YES=0
+ACTION=run; POSITIONAL=""
+declare -A SEEN=()
+APPS_TOTAL=0; RESULTS_FILE=""; NEXT_QUEUE=""; TARGET_HOSTS_FILE=""; INVENTORY_DIR=""
+
+needv() { [[ -n ${2-} ]] || die "A opção $1 requer um valor"; }
+add_custom() { CUSTOM_ARGS[$1]="${CUSTOM_ARGS[$1]:-}${CUSTOM_ARGS[$1]:+ }$2"; }
+add_export() { case $1 in json|csv|html) [[ ",$EXPORT_FORMATS," == *",$1,"* ]] || EXPORT_FORMATS+="${EXPORT_FORMATS:+,}$1" ;; esac; }
+
+parse_args() {
+    local v first=1
+    # subcomando (primeiro argumento)
+    case ${1:-} in
+        init)        ACTION=init; shift ;;
+        run)         SUBCMD=run; shift ;;
+        crawl)       SUBCMD=crawl; DO_ASSETS=0; DO_TECH=0; DO_SHOTS=0; shift ;;
+        assets)      SUBCMD=assets; DO_DISCOVER=0; DO_TECH=0; DO_SHOTS=0; shift ;;
+        technologies) SUBCMD=technologies; DO_DISCOVER=0; DO_PARSE=0; DO_ASSETS=0; DO_SHOTS=0; shift ;;
+        screenshots) SUBCMD=screenshots; DO_DISCOVER=0; DO_PARSE=0; DO_ASSETS=0; DO_TECH=0; shift ;;
+        report)      ACTION=report; SUBCMD=report; shift ;;
+    esac
+    while (( $# )); do
+        case $1 in
+            -h|--help)       ACTION=help ;;
+            --version)       ACTION=version ;;
+            --check)         ACTION=check ;;
+            --where)         ACTION=where ;;
+            --install-deps)  ACTION=install-deps ;;
+            --update)        ACTION=update ;;
+            -y|--yes)        YES=1 ;;
+            --project)       needv "$1" "${2-}"; CLI_PROJECT=$2; shift ;;
+            --project=*)     CLI_PROJECT=${1#*=} ;;
+            -o|--output)     needv "$1" "${2-}"; CLI_PROJECT=$2; shift ;;
+            --output=*)      CLI_PROJECT=${1#*=} ;;
+            --workspace)     needv "$1" "${2-}"; CLI_WORKSPACE=$2; shift ;;
+            --workspace=*)   CLI_WORKSPACE=${1#*=} ;;
+            --legacy-root)   needv "$1" "${2-}"; CLI_LEGACY_ROOT=$2; shift ;;
+            --legacy-root=*) CLI_LEGACY_ROOT=${1#*=} ;;
+            -u|--url|--host) needv "$1" "${2-}"; HOSTS+=("$2"); shift ;;
+            --url=*)         HOSTS+=("${1#*=}") ;;
+            -t|--targets)    needv "$1" "${2-}"; TARGET_FILE=$2; shift ;;
+            --targets=*)     TARGET_FILE=${1#*=} ;;
+            -c|--company)    needv "$1" "${2-}"; COMPANY=$2; shift ;;
+            --company=*)     COMPANY=${1#*=} ;;
+            -p|--profile)    needv "$1" "${2-}"; PROFILE=$2; shift ;;
+            --profile=*)     PROFILE=${1#*=} ;;
+            --light|--normal|--aggressive|--deep) PROFILE=${1#--} ;;
+            --parent-domain)   PARENT_MODE=auto ;;
+            --parent-domain=*) v=${1#*=}; PARENT_MODE=${v,,}
+                               is_valid_host "$PARENT_MODE" || die "--parent-domain: domínio inválido '$v'" ;;
+            --scope-file)      needv "$1" "${2-}"; CLI_SCOPE_FILE=$2; shift ;;
+            --scope-file=*)    CLI_SCOPE_FILE=${1#*=} ;;
+            --scope-regex)     needv "$1" "${2-}"; CLI_SCOPE_REGEX+=("$2"); shift ;;
+            --scope-regex=*)   CLI_SCOPE_REGEX+=("${1#*=}") ;;
+            --scope-exclude)   needv "$1" "${2-}"; CLI_SCOPE_EXCLUDE+=("$2"); shift ;;
+            --scope-exclude=*) CLI_SCOPE_EXCLUDE+=("${1#*=}") ;;
+            --no-default-scope) NO_DEFAULT_SCOPE=1 ;;
+            --expand-scope)    if [[ ${2-} =~ ^(off|subdomain|parent)$ ]]; then EXPAND_SCOPE=$2; shift; else EXPAND_SCOPE=subdomain; fi ;;
+            --expand-scope=*)  EXPAND_SCOPE=${1#*=} ;;
+            --validate)        needv "$1" "${2-}"; CLI_VALIDATE=$2; shift ;;
+            --validate=*)      CLI_VALIDATE=${1#*=} ;;
+            --katana|--gau|--waybackurls|--hakrawler|--xnlinkfinder|--subjs|--gowitness|--httpx|--whatweb)
+                               needv "$1" "${2-}"; add_custom "${1#--}" "$2"; shift ;;
+            --katana=*|--gau=*|--waybackurls=*|--hakrawler=*|--xnlinkfinder=*|--subjs=*|--gowitness=*|--httpx=*|--whatweb=*)
+                               v=${1%%=*}; add_custom "${v#--}" "${1#*=}" ;;
+            --whatweb-on)      CLI_WHATWEB=1 ;;
+            --no-favicon)      NO_FAVICON=1 ;;
+            --no-reuse)        NO_REUSE=1 ;;
+            --only)            needv "$1" "${2-}"; ONLY_TOOLS=${2,,}; shift ;;
+            --only=*)          ONLY_TOOLS=${1#*=} ;;
+            --skip)            needv "$1" "${2-}"; SKIP_TOOLS=${2,,}; shift ;;
+            --skip=*)          SKIP_TOOLS=${1#*=} ;;
+            --no-screenshots)  NO_SCREENSHOTS=1 ;;
+            --no-probe)        NO_PROBE=1 ;;
+            --no-uro)          NO_URO=1 ;;
+            -H|--header)       needv "$1" "${2-}"
+                               [[ $2 =~ ^[A-Za-z0-9-]+:\ .{1,1024}$ && $2 != *$'\n'* && $2 != *$'\r'* ]] || die "Cabeçalho inválido (use 'Nome: valor')"
+                               HEADERS+=("$2"); shift ;;
+            --threads)         needv "$1" "${2-}"; CLI_THREADS=$2; shift ;;
+            --rate-limit)      needv "$1" "${2-}"; CLI_RATE=$2; shift ;;
+            --global-rl)       needv "$1" "${2-}"; CLI_GLOBAL_RL=$2; shift ;;
+            --global-threads)  needv "$1" "${2-}"; CLI_GLOBAL_THR=$2; shift ;;
+            --tool-timeout)    needv "$1" "${2-}"; CLI_TIMEOUT=$2; shift ;;
+            --apps-parallel)   needv "$1" "${2-}"; CLI_APPS_PAR=$2; shift ;;
+            --continuous)      CONTINUOUS=1 ;;
+            --interval)        needv "$1" "${2-}"; CLI_INTERVAL=$2; CONTINUOUS=1; shift ;;
+            --interval=*)      CLI_INTERVAL=${1#*=}; CONTINUOUS=1 ;;
+            --max-runs)        needv "$1" "${2-}"; CLI_MAX_RUNS=$2; shift ;;
+            --json)            add_export json ;;
+            --csv)             add_export csv ;;
+            --html)            add_export html ;;
+            -v|--verbose)      VERBOSE=1 ;;
+            -q|--quiet)        QUIET=1 ;;
+            --preserve)        PRESERVE=1 ;;
+            --dry-run)         DRY_RUN=1 ;;
+            --no-banner)       SHOW_BANNER=0 ;;
+            --no-animation)    ANIM=0 ;;
+            --no-color)        COLOR=0 ;;
+            --)                shift; break ;;
+            -*)                die "Opção desconhecida: $1 (veja --help)" ;;
+            *)                 [[ -z $POSITIONAL ]] || die "Mais de um argumento posicional: '$POSITIONAL' e '$1'"
+                               POSITIONAL=$1 ;;
+        esac
+        shift
+    done
+    while (( $# )); do [[ -z $POSITIONAL ]] || die "Mais de um argumento posicional"; POSITIONAL=$1; shift; done
+    if (( VERBOSE && QUIET )); then die "--verbose e --quiet são mutuamente exclusivos"; fi
+    if [[ -n $POSITIONAL ]]; then
+        if [[ $ACTION == init ]]; then INIT_NAME=$POSITIONAL
+        elif [[ $POSITIONAL == *.* || $POSITIONAL == *://* ]]; then HOSTS+=("$POSITIONAL")
+        else [[ -z $COMPANY ]] || die "Projeto informado duas vezes"; COMPANY=$POSITIONAL; fi
+    fi
+}
+
+# ----------------------------------------------------------------------------
+# Runtime
+# ----------------------------------------------------------------------------
+on_interrupt() {
+    trap '' INT TERM HUP
+    INTERRUPTED=1
+    printf '\n'; log_warn "Interrompido — encerrando subprocessos..."
+    terminate_children
+    mark_incomplete
+    exit 130
+}
+
+mark_incomplete() {
+    [[ -n $TMP_ROOT && -f $TMP_ROOT/active-runs ]] || return 0
+    local r
+    while IFS= read -r r; do
+        [[ -d $r ]] || continue
+        if ! grep -qxF -- "$r" "$TMP_ROOT/done-runs" 2>/dev/null; then
+            { [[ -e $r/.incomplete ]] && printf 'INTERROMPIDO %s\n' "$(iso_now)" >"$r/INCOMPLETE"; } 2>/dev/null
+        fi
+    done <"$TMP_ROOT/active-runs"
+    return 0
+}
+
+on_exit() {
+    local rc=$?
+    unpin_banner
+    [[ -t 1 ]] && printf '\033[?25h'
+    if (( PRESERVE )) && [[ -n $TMP_ROOT ]]; then printf 'tmp preservado (--preserve): %s\n' "$TMP_ROOT" >&2; fi
+    cleanup_tmp
+    exit "$rc"
+}
+
+init_runtime() {
+    umask 027
+    init_colors
+    export LC_ALL=C.UTF-8 2>/dev/null || export LC_ALL=C
+    mkdir -p -m 700 -- "$LOG_DIR" || die "não foi possível criar $LOG_DIR"
+    [[ -L $LOG_DIR ]] && die "LOG_DIR não pode ser symlink: $LOG_DIR"
+    LOG_FILE="$LOG_DIR/$(ts_log).log"
+    [[ -e $LOG_FILE ]] && LOG_FILE="$LOG_DIR/$(ts_log)-$$.log"
+    ( umask 077; : >"$LOG_FILE" ) || die "não foi possível criar o log"
+    TMP_ROOT=$(make_tmp_dir) || die "não foi possível criar diretório temporário"
+    : >"$TMP_ROOT/active-runs"; : >"$TMP_ROOT/done-runs"
+    RESULTS_FILE="$TMP_ROOT/results.tsv"; : >"$RESULTS_FILE"
+    trap on_interrupt INT TERM HUP
+    trap on_exit EXIT
+}
+
+preflight() {
+    local c
+    for c in curl awk timeout sort comm sha256sum; do have "$c" || die "dependência obrigatória ausente: $c (veja: atl4sapp --check)"; done
+    have jq || log_warn "jq ausente: o JSON das ferramentas (httpx) não poderá ser lido — instale o jq"
+    local any=0 t
+    for t in "${TOOLS_DISCOVERY[@]}"; do [[ -n ${TOOL_BIN[$t]:-} && ${TOOL_ON[$t]:-0} == 1 ]] && any=1; done
+    (( DRY_RUN || any )) || die "nenhuma ferramenta de discovery disponível/habilitada (atl4sapp --install-deps | --check)"
+    [[ -n ${TOOL_BIN[httpx]:-} ]] || log_warn "httpx (ProjectDiscovery) ausente: sem tecnologias e com probe reduzido (curl)"
+}
+
+# Regras de escopo vindas da CLI / config (apenas aditivas)
+load_scope_config() {
+    local sf=${CLI_SCOPE_FILE:-$SCOPE_FILE} r
+    if [[ -n $sf ]]; then
+        [[ $sf == /* || $sf == "~"* ]] || { [[ -f $PROJECT_ROOT/$sf ]] && sf="$PROJECT_ROOT/$sf"; }
+        [[ $sf == "~"* ]] && sf="$HOME${sf:1}"
+        load_scope_file "$sf" || exit 1
+    fi
+    for r in "${CLI_SCOPE_REGEX[@]:-}";   do [[ -n $r ]] && { add_scope_rule allow "~$r" || exit 1; }; done
+    for r in "${CLI_SCOPE_EXCLUDE[@]:-}"; do [[ -n $r ]] && { add_scope_rule deny  "~$r" || exit 1; }; done
+    return 0
+}
+
+report_only() {
+    local tsv="$OUT_BASE/history/runs.tsv"
+    [[ -s $tsv ]] || die "sem histórico em $OUT_BASE/history — execute uma análise primeiro"
+    [[ -n $EXPORT_FORMATS ]] || EXPORT_FORMATS="json,csv,html"
+    # último registro de cada app -> formato de resultados
+    awk -F'\t' '{last[$1]=$0} END{for (a in last) print last[a]}' "$tsv" | LC_ALL=C sort | \
+    while IFS=$'\t' read -r app run st fin dur prof urls js api assets nu na nj params gql swg prev; do
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t0\t%s\t%s\t%s\t%s\t%s\t%s\n' "$app" "$st" "${urls:-0}" "${api:-0}" "${gql:-0}" "${swg:-0}" "${js:-0}" "${params:-0}" "${nu:-0}" "${na:-0}" "${nj:-0}" "${dur:-0}" "apps/$app/runs/$run"
+    done >"$RESULTS_FILE"
+    inventory_build
+    export_reports
+}
+
+main() {
+    set_defaults
+    parse_args "$@"
+    init_colors
+    case $ACTION in
+        help)    show_help; exit 0 ;;
+        version) print_version; exit 0 ;;
+        check)   load_global_config; run_check; exit $? ;;
+    esac
+    load_global_config
+    case $ACTION in
+        init)
+            [[ -n $INIT_NAME ]] || die "Uso: atl4sapp init NOME [--workspace DIR | --project DIR]"
+            init_project "$INIT_NAME" >/dev/null; describe_project; exit 0 ;;
+        where)
+            resolve_project "$COMPANY" ""; describe_project; exit 0 ;;
+        install-deps|update)
+            init_runtime; show_banner
+            deps_run "${ACTION%-deps}"; exit $? ;;
+    esac
+
+    init_runtime
+    PROFILE=${PROFILE:-$DEFAULT_PROFILE}
+    is_valid_profile "$PROFILE" || die "Perfil inválido: '$PROFILE'"
+    show_banner
+    stage_explicit_targets
+    resolve_project "$COMPANY" "$TARGETS_RAW"
+    load_project_config "$PROJECT_ROOT"
+    PROFILE=${PROFILE_CLI_KEEP:-$PROFILE}
+    load_profile_config "$PROFILE" "$PROJECT_ROOT"
+    apply_cli_overrides
+    resolve_tools
+
+    if [[ $ACTION == report ]]; then
+        prepare_out_base; report_only; exit 0
+    fi
+    load_scope_config
+    log_info "ATL4SAPP v$ATL4SAPP_VERSION | perfil: $PROFILE ($PROFILE_DESC) | comando: $SUBCMD | log: $LOG_FILE"
+    preflight
+    finalize_targets
+    prepare_out_base
+    (( DRY_RUN )) || { acquire_project_lock; }
+    log_info "projeto: $PROJECT_NAME ($PROJECT_SRC) | alvos: $TARGET_COUNT | saída: $OUT_BASE/apps/ | paralelo: $APPS_PARALLEL | expand-scope: $EXPAND_SCOPE"
+    (( PROJECT_LEGACY )) && log_info "layout legado detectado — compatibilidade ativa"
+    (( PRESERVE )) && log_info "modo forense (--preserve): nada é apagado; runs somente-leitura com manifesto SHA-256"
+    (( DRY_RUN )) && log_warn "DRY-RUN: comandos serão apenas exibidos"
+
+    local t0=$SECONDS n=0
+    while :; do
+        n=$((n + 1))
+        run_all
+        print_final_summary "$RESULTS_FILE" "$((SECONDS - t0))"
+        (( CONTINUOUS )) || break
+        if (( CONTINUOUS_MAX_RUNS > 0 && n >= CONTINUOUS_MAX_RUNS )); then log_info "continuous: limite de $CONTINUOUS_MAX_RUNS execuções atingido"; break; fi
+        log_info "continuous: próxima execução em $CONTINUOUS_INTERVAL (Ctrl+C encerra)"
+        sleep "$CONTINUOUS_SECONDS" &
+        local sp=$!; register_child "$sp"; wait "$sp" 2>/dev/null
+    done
+    grep -qE $'\tfailed\t' "$RESULTS_FILE" 2>/dev/null && exit 2
+    exit 0
+}
+
+main "$@"

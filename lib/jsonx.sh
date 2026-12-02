@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  ATL4SAPP :: lib/jsonx.sh
+#  Toda interação com JSON fica aqui:
+#   - LEITURA de saídas de ferramentas (httpx/whatweb) via jq, com filtros
+#     nomeados (# F:<nome>) — única superfície dependente do formato JSON;
+#   - ESCRITA de JSON próprio em bash/awk puro (sem jq), com escape correto.
+# =============================================================================
+[[ -n "${_ATL4SAPP_JSONX_LOADED:-}" ]] && return 0
+_ATL4SAPP_JSONX_LOADED=1
+
+json_str() {
+    local s=${1-}
+    s=${s//\\/\\\\}; s=${s//\"/\\\"}
+    s=${s//$'\t'/\\t}; s=${s//$'\n'/\\n}; s=${s//$'\r'/\\r}
+    s=$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037')
+    printf '"%s"' "$s"
+}
+
+json_lines_array() {   # arquivo -> ["l1","l2"]
+    if [[ -s ${1:-} ]]; then
+        LC_ALL=C awk 'BEGIN{printf "["} { gsub(/\\/,"\\\\"); gsub(/"/,"\\\""); gsub(/\t/,"\\t"); gsub(/[\001-\037]/,""); printf "%s\"%s\"", (NR>1?",":""), $0 } END{printf "]"}' "$1"
+    else
+        printf '[]'
+    fi
+}
+
+html_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' -e "s/'/\&#39;/g"; }
+
+jx_probe_live() { jq -r '# F:probe_live
+    select(.status_code != null) | .url' "$1" 2>/dev/null; }
+jx_locations() { jq -r '# F:locations
+    .location // empty' "$1" 2>/dev/null; }
+jx_tech_tsv() { jq -r '# F:tech_tsv
+    def d: if . == null or . == "" then "-" else . end;
+    [(.url|d), (.status_code // 0 | tostring), (.webserver|d), (.cdn_name|d), (.cdn_type|d),
+     (((.tech // []) | join(";"))|d), (.title|d), ((.favicon // empty | tostring)|d)] | @tsv' "$1" 2>/dev/null; }
+jx_assets_http() { jq -r '# F:assets_http
+    select(.status_code != null) | [(.input // .host), (.status_code|tostring), (.title // "-")] | @tsv' "$1" 2>/dev/null; }
+jx_favicons() { jq -r '# F:favicons
+    select(.favicon != null) | [(.input // .url), (.favicon|tostring), (.favicon_url // "-")] | @tsv' "$1" 2>/dev/null; }
+jx_whatweb() { jq -r '# F:whatweb
+    (if type == "array" then .[] else . end) | select(type == "object")
+    | [(.target // "-"), (((.plugins // {}) | keys) | join(";"))] | @tsv' "$1" 2>/dev/null; }
+jx_known_urls() { jq -r --slurpfile b "$1" '# F:known_urls
+    ($b | map({key: .input, value: (.hash.body_sha256 // "")}) | from_entries) as $bl
+    | select(.status_code != null)
+    | select((.hash.body_sha256 // "x") != ($bl[.input] // "none")) | .url' "$2" 2>/dev/null; }
+jx_known_status() { jq -r --slurpfile b "$1" '# F:known_status
+    ($b | map({key: .input, value: (.hash.body_sha256 // "")}) | from_entries) as $bl
+    | select(.status_code != null)
+    | select((.hash.body_sha256 // "x") != ($bl[.input] // "none"))
+    | "\(.status_code)\t\(.content_type // "-")\t\(.url)"' "$2" 2>/dev/null; }
