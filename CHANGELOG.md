@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2 — identidade visual da suíte
+**Novo**
+- Banner atualizado: abaixo do planeta, bloco **ATL4S** (ANSI Shadow) + `SECURITY SUITE` + linha de escudo `◉──────🛡──────◉` + tag do módulo (**A T L 4 S A P P · App Discovery Framework**).
+- Cor do banner por módulo via `ATL4S_COLOR` (APP = violeta / `38;5;141`); `BANNER_H` ajustado para o pin.
+
+Sem mudanças funcionais; apenas identidade visual.
+
 ## v1.1 — evolução arquitetural
 **Projetos e workspace**
 - Workspace-agnóstico: nenhum caminho fixo (`~/hacking/alvos` removido). Prioridade: `--project` › `--workspace` › `ATL4S_WORKSPACE` › `WORKSPACE=` no config global › diretório atual (`atl4s.project`).
