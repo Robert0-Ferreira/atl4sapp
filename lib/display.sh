@@ -133,15 +133,38 @@ planet_animate() {
     printf '\033[?25h'
 }
 
+# Wordmark ATL4S (marca da suíte + tag do módulo). Cor via ATL4S_COLOR (APP 141).
+atl4s_wordmark() {
+cat <<'WM'
+   █████╗ ████████╗██╗      ██╗  ██╗███████╗
+  ██╔══██╗╚══██╔══╝██║      ██║  ██║██╔════╝
+  ███████║   ██║   ██║      ███████║███████╗
+  ██╔══██║   ██║   ██║      ╚════██║╚════██║
+  ██║  ██║   ██║   ███████╗      ██║███████║
+  ╚═╝  ╚═╝   ╚═╝   ╚══════╝      ╚═╝╚══════╝
+
+               SECURITY SUITE
+
+           ◉──────🛡──────◉
+
+             A T L 4 S A P P
+           App Discovery Framework
+WM
+}
+
 banner_print() {
-    local art line n=0
+    local art line n=0 wm wmn=0
     art=$(planet_static)
     printf '%s' "$C_CYN"
     while IFS= read -r line; do printf '%s\n' "$line"; n=$((n + 1)); done <<<"$art"
     printf '%s' "$C_RST"
+    wm=$(atl4s_wordmark)
+    [[ -n $C_BLD ]] && printf '\033[38;5;%sm' "${ATL4S_COLOR:-141}"
+    while IFS= read -r line; do printf '%s\n' "$line"; wmn=$((wmn + 1)); done <<<"$wm"
+    [[ -n $C_BLD ]] && printf '\033[0m'
     printf '   %sATL4SAPP v%s%s — Atlas Application Discovery\n' "$C_BLD" "$ATL4SAPP_VERSION" "$C_RST"
     printf '   %sDiscover · Classify · Organize · Document%s\n\n' "$C_DIM" "$C_RST"
-    BANNER_H=$((n + 3))
+    BANNER_H=$((n + wmn + 3))
 }
 
 # Fixa o banner: região de rolagem começa abaixo dele.
