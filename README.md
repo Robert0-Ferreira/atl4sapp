@@ -1,4 +1,4 @@
-# ATL4SAPP v1.10.1 — Atlas Application Discovery
+# ATL4SAPP v1.11.0 — Atlas Application Discovery
 
 Módulo 2 da suíte ATL4S (após ATL4SDNS). **Descobrir. Classificar. Organizar. Documentar.**
 Não faz varredura de vulnerabilidades (reservada ao futuro ATL4SVULN); apenas gera saídas estruturadas para ele.
@@ -39,6 +39,9 @@ cd ~/hacking/alvos/acme
 atl4sdns normal && atl4sapp --profile normal      # ou: atl4sdns normal --then-app
 ```
 O ATL4SAPP lê `all-alive.txt` (gerado pelo ATL4SDNS) e respeita `inputs/exclude.txt`.
+
+## v1.11.0 — descoberta mais funda
+katana com navegador headless (JS dinâmico/XHR) e wordlist de conteúdo bem maior (+ SecLists automático + permutação de extensão + wordlists de ORDS/APEX e JBoss/WildFly) nos perfis `aggressive`/`deep`. Veja o [Changelog](CHANGELOG.md).
 
 ## v1.10.1 — correção crítica
 Desde a v1.8, o filtro de falsos positivos de `known-paths`/`wordlist` **não filtrava nada** (bug de comparação por campo errado do httpx): todo caminho testado aparecia como "confirmado", mesmo os inexistentes. Corrigido — veja o [Changelog](CHANGELOG.md). **Rode de novo** qualquer alvo testado entre a v1.8 e a v1.10.

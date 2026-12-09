@@ -1,0 +1,12 @@
+# Caminhos comuns de JBoss/WildFly — mesclado automaticamente quando o fingerprint do host indica essa stack
+console
+web-console
+jmx-console
+jmx-console/HtmlAdaptor
+management
+management/console
+invoker/JMXInvokerServlet
+invoker/readonly
+jbossws
+jbossws/services
+status

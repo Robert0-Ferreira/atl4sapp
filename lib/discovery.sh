@@ -107,12 +107,53 @@ probe_known_paths() {
 
 # Sondagem com wordlist de descoberta de conteúdo (PT-BR, mais uma extra opcional, ex.: SecLists).
 # Útil em empresas brasileiras, onde diretórios/paginas costumam ter nomes em português.
+# Primeira wordlist do SecLists (se instalado) que exista, na ordem dada (maior cobertura primeiro).
+_seclists_content_wordlist() {
+    local f cands=(
+        "/usr/share/seclists/Discovery/Web-Content/raft-large-words-lowercase.txt"
+        "/usr/share/seclists/Discovery/Web-Content/raft-large-directories.txt"
+        "/usr/share/seclists/Discovery/Web-Content/directory-list-2.3-medium.txt"
+        "/usr/share/seclists/Discovery/Web-Content/common.txt"
+    )
+    for f in "${cands[@]}"; do [[ -r $f ]] && { printf '%s' "$f"; return 0; }; done
+    return 1
+}
+
+# Soma wordlists técnicas (ORDS/APEX, JBoss/WildFly...) quando o fingerprint do host bate.
+_tech_wordlists_for_app() {
+    (( TECH_WORDLIST )) || return 0
+    local tf="$RUN_DIR/technologies/technologies.txt" sig
+    [[ -r $tf ]] || return 0
+    sig=$(tr '[:upper:]' '[:lower:]' <"$tf")
+    [[ $sig == *ords* || $sig == *apex* || $sig == *oracle* ]] && [[ -r $ATL4SAPP_HOME/wordlists/tech-ords-apex.txt ]] && cat -- "$ATL4SAPP_HOME/wordlists/tech-ords-apex.txt"
+    [[ $sig == *wildfly* || $sig == *jboss* ]] && [[ -r $ATL4SAPP_HOME/wordlists/tech-jboss-wildfly.txt ]] && cat -- "$ATL4SAPP_HOME/wordlists/tech-jboss-wildfly.txt"
+    return 0
+}
+
 probe_content_wordlist() {
     (( DO_DISCOVER )) && (( PROBE_CONTENT )) && (( APP_ALIVE )) || return 0
-    local merged="$TMP_APP/content-wordlist.txt"
+    local merged="$TMP_APP/content-wordlist.txt" base="$TMP_APP/content-wordlist-base.txt" seclist=""
     { [[ -r $CONTENT_WORDLIST ]] && cat -- "$CONTENT_WORDLIST"
-      [[ -n $CONTENT_WORDLIST_EXTRA && -r $CONTENT_WORDLIST_EXTRA ]] && cat -- "$CONTENT_WORDLIST_EXTRA"
-    } 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' | sortu | head -n "$CONTENT_WORDLIST_MAX" >"$merged"
+      _tech_wordlists_for_app
+    } 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' | sortu >"$base"
+    if (( EXT_PERMUTE )) && [[ -s $base ]]; then
+        local ext IFS=','; local -a exts=($EXT_PERMUTE_LIST); unset IFS
+        { cat -- "$base"
+          while IFS= read -r w; do
+              [[ $w == *.* ]] && continue
+              for ext in "${exts[@]}"; do printf '%s.%s\n' "$w" "$ext"; done
+          done <"$base"
+        } | sortu >"$merged"
+    else
+        cp -- "$base" "$merged"
+    fi
+    if [[ -n $CONTENT_WORDLIST_EXTRA && -r $CONTENT_WORDLIST_EXTRA ]]; then
+        { cat -- "$merged"; cat -- "$CONTENT_WORDLIST_EXTRA"; } 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' | sortu -o "$merged"
+    elif (( CONTENT_WORDLIST_AUTO )) && seclist=$(_seclists_content_wordlist); then
+        { cat -- "$merged"; cat -- "$seclist"; } 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' | sortu -o "$merged"
+        log_info "wordlist: somando $(basename "$seclist") (SecLists) — $(count_lines "$seclist") palavras"
+    fi
+    head -n "$CONTENT_WORDLIST_MAX" "$merged" | sortu -o "$merged"
     [[ -s $merged ]] || { : >"$RAW_DIR/content-wordlist.txt"; return 0; }
     probe_paths_strict "$merged" wordlist "$RAW_DIR/content-wordlist.txt" "$PROC_DIR/content-wordlist-status.txt"
 }
