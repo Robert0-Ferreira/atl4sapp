@@ -1,4 +1,4 @@
-# Roadmap v1.2
+# Roadmap v1.3
 
 1. **Contrato ATL4SVULN**: congelar `manifest.json`/`asset-types.json` como schemas versionados (JSON Schema) e comando `atl4sapp export --for vuln`.
 2. **Escopo assinado**: `scope.txt` com hash registrado no `manifest` para provar qual escopo valeu em cada run.

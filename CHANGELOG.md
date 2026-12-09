@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.3 — mapa HTML do site
+- **Mapa do site por domínio/subdomínio** em `apps/<app>/sitemap/index.html`: todas as URLs e diretórios encontrados, em três visões — **Pastas** (árvore), **Organograma** (host → diretórios → páginas) e **Lista** — com busca, filtros (API, JS, GraphQL, Swagger, Arquivos, Params, Novas, Manuais), painel de detalhes e destaque de URLs novas.
+- **Atualização ao vivo**: durante a descoberta o mapa é regravado a cada `SITEMAP_INTERVAL` s (padrão 5) e a página se atualiza sozinha (abre direto por `file://`, sem servidor). Status: *em andamento* / *concluído* / *interrompido* (Ctrl+C).
+- **Editável**: adicionar URLs (só dentro do escopo), remover URL ou pasta inteira, notas, desfazer (Ctrl+Z), restaurar removidas, exportar/importar edições. As edições ficam em `sitemap-edits.tsv` (`ADD`/`DEL`/`TREE`/`NOTE`) e são reaplicadas em toda execução; o que você adiciona nunca é apagado pela ferramenta.
+- Também por CLI: `atl4sapp sitemap [-u HOST] --add URL [--note TXT] | --remove URL | --remove-tree PREFIXO`, e `--serve` abre um servidor local (127.0.0.1, token + cookie) que salva as edições direto no projeto.
+- Novos: `--no-sitemap`, `--sitemap-interval`, chaves `ENABLE_SITEMAP`, `SITEMAP_LIVE`, `SITEMAP_INTERVAL`, `SITEMAP_MAX_URLS`; `reports/sitemap/index.html` (índice de todos os apps); `processed/sitemap-urls.txt` (lista final = descobertas − removidas + adicionadas); bloco `sitemap` em `summary.json`.
+- Segurança: dados entram na página só via `textContent`; links apenas http/https; CSP restritiva com hash SHA-256 do script; edições validadas e filtradas pelo escopo; sem `eval`.
+
 ## v1.2 — identidade visual da suíte
 **Novo**
 - Banner atualizado: abaixo do planeta, bloco **ATL4S** (ANSI Shadow) + `SECURITY SUITE` + linha de escudo `◉──────🛡──────◉` + tag do módulo (**A T L 4 S A P P · App Discovery Framework**).

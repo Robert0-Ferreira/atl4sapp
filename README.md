@@ -32,6 +32,17 @@ apps/<host>/latest -> runs/<ts>/
 ```
 Runs nunca são sobrescritos; `--preserve` gera `MANIFEST.sha256` e torna o run somente-leitura.
 
+## Mapa do site (v1.3)
+Cada app (domínio/subdomínio) ganha `apps/<app>/sitemap/index.html`: árvore de pastas, organograma e lista de todas as URLs achadas. A página **atualiza sozinha durante a descoberta** e é **editável** (adicionar/remover URL ou pasta inteira, notas, desfazer, exportar/importar).
+
+```bash
+firefox projeto/apps/portal.example.com.br/sitemap/index.html          # abre direto, sem servidor
+atl4sapp sitemap -u portal.example.com.br --add https://portal.example.com.br/admin --note "achado manual"
+atl4sapp sitemap -u portal.example.com.br --remove-tree https://portal.example.com.br/old
+atl4sapp sitemap -u portal.example.com.br --serve                       # salva edições direto do navegador
+```
+Edições manuais ficam em `sitemap/sitemap-edits.tsv` e valem em todas as execuções seguintes. Índice de todos os apps: `reports/sitemap/index.html`. Desligar: `--no-sitemap` ou `ENABLE_SITEMAP=0`.
+
 ## Escopo
 Padrão `*.alvo`. Avançado: `--parent-domain`, `--scope-file` (`*.dom`, `=host`, `~regex`, `!exclusão`), `--scope-regex`, `--scope-exclude`. Exclusão vence sempre; terceiros (google, cloudflare, akamai, microsoft…) nunca são seguidos.
 

@@ -59,6 +59,7 @@ process_app() {   # <host> <base_url|""> <port|""> <round>
 
     # 2-3) descoberta
     if (( DO_DISCOVER )); then
+        sitemap_live_start
         log_progress "[2/6] descoberta de URLs"; discovery_stage1
         log_progress "[3/6] JavaScript e caminhos conhecidos"; discovery_stage2
         STAGES_RUN+=",crawl"
@@ -81,6 +82,8 @@ process_app() {   # <host> <base_url|""> <port|""> <round>
     fi
     if (( DO_ASSETS )); then assets_register; assets_expand; fi
     if (( DO_ASSETS || DO_TECH || DO_DISCOVER )); then assets_classify; fi
+
+    sitemap_finalize
 
     # 6) fechamento
     log_progress "[6/6] comparação, baseline e consolidação"
@@ -198,6 +201,7 @@ run_all() {
         [[ -s $queue ]] && sort -u -o "$queue" "$queue"
     done
     history_rebuild
+    sitemap_project_index
     inventory_build
     export_reports
 }

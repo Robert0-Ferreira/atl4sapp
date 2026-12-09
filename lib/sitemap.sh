@@ -1,0 +1,297 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  ATL4SAPP :: lib/sitemap.sh   (v1.2)
+#  Mapa HTML do site (por app = domínio/subdomínio): pastas / organograma / lista.
+#   apps/<app>/sitemap/
+#     index.html           interface (gerada do template; CSP com hash do script)
+#     sitemap-data.js      dados (reescrito durante a descoberta -> a página atualiza sozinha)
+#     sitemap-edits.tsv    edições manuais (ADD/DEL/TREE/NOTE) — SUA; nunca é sobrescrito
+#     seen.tsv             estado acumulado: url, 1ª vez, última vez, tipos
+#     sitemap-urls.txt     lista final = descobertas − removidas + adicionadas
+#  Segurança: dados só entram na página via textContent; links só http/https;
+#  edições passam por validação + escopo antes de valer.
+# =============================================================================
+[[ -n "${_ATL4SAPP_SITEMAP_LOADED:-}" ]] && return 0
+_ATL4SAPP_SITEMAP_LOADED=1
+
+ENABLE_SITEMAP=${ENABLE_SITEMAP:-1}; SITEMAP_LIVE=${SITEMAP_LIVE:-1}
+SITEMAP_INTERVAL=${SITEMAP_INTERVAL:-5}; SITEMAP_MAX_URLS=${SITEMAP_MAX_URLS:-100000}
+SM_PID=""; SM_N=0; SM_MAN=0; SM_REM=0
+
+sitemap_dir() { printf '%s/sitemap' "$APP_DIR"; }
+
+sitemap_prepare() {
+    local d; d=$(sitemap_dir)
+    [[ -L $d ]] && { log_warn "sitemap: $d é symlink — ignorado"; return 1; }
+    mkdir -p -m 750 -- "$d" 2>/dev/null || { log_warn "sitemap: não foi possível criar $d"; return 1; }
+    return 0
+}
+
+_sm_note() { local n=${1-}; n=${n//[$'\t\r\n']/ }; printf '%s' "${n:0:200}"; }
+
+# sitemap_collect <rawdir> <procdir> <out> [live]  ->  url<TAB>tipos   (somente URLs em escopo)
+sitemap_collect() {
+    local raw=$1 proc=$2 out=$3 live=${4:-0} f w="$TMP_APP/sm"
+    mkdir -p -- "$w"
+    {
+        for f in "$raw"/*.txt; do
+            [[ -f $f ]] || continue
+            if (( live )); then sed '$d' -- "$f"; else cat -- "$f"; fi   # ao vivo: descarta a última linha (pode estar incompleta)
+        done
+        for f in urls-all.txt live-urls.txt js.txt api.txt graphql.txt swagger.txt files.txt; do
+            [[ -f $proc/$f ]] && cat -- "$proc/$f"
+        done
+    } | normalize_urls | scope_filter "$ROOTS_FILE" | LC_ALL=C sort -u | \
+    SM_J=$proc/js.txt SM_A=$proc/api.txt SM_G=$proc/graphql.txt SM_S=$proc/swagger.txt SM_F=$proc/files.txt SM_L=$proc/live-urls.txt \
+    LC_ALL=C awk '
+    BEGIN { n=split("j a g s f l", K, " ")
+        for (i=1;i<=n;i++) { f=ENVIRON["SM_" toupper(K[i])]; if (f != "") { while ((getline line < f) > 0) mem[K[i] SUBSEP line]=1; close(f) } } }
+    { u=$0; lu=tolower(u); pn=lu; sub(/^https?:\/\/[^\/?#]*/, "", pn); sub(/[?#].*$/, "", pn)
+      h=lu; sub(/^https?:\/\//, "", h); sub(/[\/?#].*$/, "", h)
+      out=""
+      if (h ~ /^(api|apis|rest|gateway|gw)[.-]/ || pn ~ /(^|\/)(api|apis|rest|v[0-9]+|graphql|graphiql|gql|swagger|swagger-ui|openapi|api-docs|apidocs|redoc)([\/._-]|$)/ || ("a" SUBSEP u) in mem) out=out "a"
+      if (lu ~ /(graphql|graphiql)/ || pn ~ /(^|\/)gql(\/|$)/ || ("g" SUBSEP u) in mem) out=out "g"
+      if (lu ~ /(swagger|openapi|api-docs|apidocs|redoc)/ || ("s" SUBSEP u) in mem) out=out "s"
+      if (pn ~ /\.(js|mjs|jsx)$/ || ("j" SUBSEP u) in mem) out=out "j"
+      if (pn ~ /\.(pdf|docx?|xlsx?|csv|json|zip|7z|sql|bak|old|conf|config|env|tar|gz|tgz|rar|log|ya?ml|ini)$/ || pn ~ /(^|\/)\.env$/ || pn ~ /(^|\/)\.git(\/|$)/ || ("f" SUBSEP u) in mem) out=out "f"
+      if (index(u, "?")) out=out "p"
+      if (("l" SUBSEP u) in mem) out=out "l"
+      print u "\t" out }' >"$out"
+}
+
+# sitemap_merge <cur.tsv> : acumula em seen.tsv (atômico)
+sitemap_merge() {
+    local cur=$1 d seen tmp; d=$(sitemap_dir); seen="$d/seen.tsv"; tmp="$d/.seen.$$"
+    [[ -f $seen ]] || : >"$seen"
+    LC_ALL=C awk -F'\t' -v run="$RUN_NAME" '
+        FILENAME == ARGV[1] { if (NF >= 3) { first[$1]=$2; last[$1]=$3; kinds[$1]=$4; all[$1]=1 } next }
+        { u=$1; if (!(u in all)) { first[u]=run; all[u]=1 } last[u]=run; kinds[u]=$2 }
+        END { for (u in all) printf "%s\t%s\t%s\t%s\n", u, first[u], last[u], kinds[u] }' "$seen" "$cur" | \
+        LC_ALL=C sort -t $'\t' -k1,1 | head -n "$SITEMAP_MAX_URLS" >"$tmp" && mv -f -- "$tmp" "$seen"
+    [[ -f $tmp ]] && rm -f -- "$tmp"
+    return 0
+}
+
+# edições: valida, normaliza, aplica escopo -> canônico em <out>
+sitemap_edits_clean() {
+    local out=$1 src n=0 op a b norm bad=0
+    src="$(sitemap_dir)/sitemap-edits.tsv"; : >"$out"
+    [[ -f $src && ! -L $src ]] || return 0
+    (( $(stat -c %s -- "$src") <= 2097152 )) || { log_warn "sitemap-edits.tsv grande demais (>2 MiB) — ignorado"; return 0; }
+    while IFS=$'\t' read -r op a b || [[ -n ${op:-} ]]; do
+        op=${op%$'\r'}; a=${a%$'\r'}
+        [[ -z $op || $op == \#* ]] && continue
+        n=$((n + 1)); (( n > 20000 )) && { log_warn "sitemap-edits.tsv: limite de 20000 linhas"; break; }
+        case $op in
+            ADD)
+                norm=$(printf '%s\n' "$a" | normalize_urls | scope_filter "$ROOTS_FILE" 2>/dev/null)
+                if [[ -n $norm ]]; then printf 'ADD\t%s\t%s\n' "$norm" "$(_sm_note "${b-}")" >>"$out"; else bad=$((bad + 1)); fi ;;
+            DEL|TREE|NOTE)
+                if [[ $a =~ ^https?://[^[:space:][:cntrl:]]+$ ]]; then
+                    [[ $op == TREE && ${#a} -gt 9 ]] && a=${a%/}
+                    if [[ $op == NOTE ]]; then printf 'NOTE\t%s\t%s\n' "$a" "$(_sm_note "${b-}")" >>"$out"; else printf '%s\t%s\n' "$op" "$a" >>"$out"; fi
+                else bad=$((bad + 1)); fi ;;
+            *) bad=$((bad + 1)) ;;
+        esac
+    done <"$src"
+    (( bad )) && log_warn "sitemap: $bad edição(ões) ignorada(s) (URL inválida ou fora do escopo)"
+    return 0
+}
+
+# lista final: (seen − DEL − TREE) ∪ ADD
+sitemap_final_urls() {   # <edits.clean> <out>
+    local d; d=$(sitemap_dir)
+    LC_ALL=C awk -F'\t' '
+        FILENAME == ARGV[1] { if ($1=="ADD") add[$2]=1; else if ($1=="DEL") del[$2]=1; else if ($1=="TREE") tree[$2]=1; next }
+        { u=$1; if (u in add) next; if (u in del) next
+          p=u; sub(/\?.*/, "", p); b=index(p, "//")+1; rm=0
+          for (;;) { if (p in tree) { rm=1; break }
+                     i=0; for (j=length(p); j>b; j--) if (substr(p,j,1)=="/") { i=j; break }
+                     if (i<=b) break; p=substr(p,1,i-1) }
+          if (!rm) print u }
+        END { for (u in add) print u }' "$1" "$d/seen.tsv" | LC_ALL=C sort -u >"$2"
+}
+
+_SM_JE='function je(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); gsub(/\t/, "\\t", s); gsub(/\r/, "\\r", s); gsub(/\n/, "\\n", s); gsub(/<\//, "<\\/", s); gsub(/[\001-\010\013\014\016-\037]/, "", s); return s }'
+
+sitemap_write_data() {   # <status> <edits.clean>
+    local status=$1 ec=$2 d tmp allow rx=false; d=$(sitemap_dir); tmp="$d/.data.$$"
+    allow=$(LC_ALL=C awk -F'\t' -v je_unused=1 "$_SM_JE"' $1=="A"{printf "%s\"s:%s\"", (n++?",":""), je($2)} $1=="E"{printf "%s\"e:%s\"", (n++?",":""), je($2)}' "$ROOTS_FILE")
+    grep -q $'^R\t' "$ROOTS_FILE" && rx=true
+    {
+        printf 'window.ATL4S_SITEMAP={"schema":"atl4s.sitemap/1","status":%s,\n' "$(json_str "$status")"
+        printf '"app":%s,"host":%s,"project":%s,"run":%s,"updated":%s,"dirHint":%s,"regexScope":%s,"allow":[%s],\n' \
+            "$(json_str "$APP_ID")" "$(json_str "$APP_HOST")" "$(json_str "${PROJECT_NAME:-}")" "$(json_str "$RUN_NAME")" "$(json_str "$(iso_now)")" \
+            "$(json_str "apps/$APP_ID/sitemap/")" "$rx" "$allow"
+        printf '"urls":['
+        LC_ALL=C awk -F'\t' "$_SM_JE"' { printf "%s\n[\"%s\",\"%s\",\"%s\"]", (NR>1?",":""), je($1), je($4), je($2) }' "$d/seen.tsv"
+        printf '\n],"edits":{"add":['
+        LC_ALL=C awk -F'\t' "$_SM_JE"' $1=="ADD"{printf "%s[\"%s\",\"%s\"]", (n++?",":""), je($2), je($3)}' "$ec"
+        printf '],"del":['
+        LC_ALL=C awk -F'\t' "$_SM_JE"' $1=="DEL"{printf "%s\"%s\"", (n++?",":""), je($2)}' "$ec"
+        printf '],"tree":['
+        LC_ALL=C awk -F'\t' "$_SM_JE"' $1=="TREE"{printf "%s\"%s\"", (n++?",":""), je($2)}' "$ec"
+        printf '],"notes":['
+        LC_ALL=C awk -F'\t' "$_SM_JE"' $1=="NOTE"{printf "%s[\"%s\",\"%s\"]", (n++?",":""), je($2), je($3)}' "$ec"
+        printf ']}};\n'
+    } >"$tmp" && mv -f -- "$tmp" "$d/sitemap-data.js"
+    [[ -f $tmp ]] && rm -f -- "$tmp"
+    return 0
+}
+
+sitemap_write_html() {
+    local tpl="$ATL4SAPP_HOME/templates/sitemap.html" d html script hash="" csp; d=$(sitemap_dir)
+    [[ -r $tpl ]] || { log_warn "sitemap: template ausente ($tpl)"; return 1; }
+    html=$(<"$tpl")
+    script=${html#*'<script id="app">'}; script=${script%%'</script><!--APP-END-->'*}
+    if have openssl; then hash=$(printf '%s' "$script" | openssl dgst -sha256 -binary 2>/dev/null | base64 -w0 2>/dev/null)
+    elif have xxd && have base64; then hash=$(printf '%s' "$script" | sha256sum | cut -d' ' -f1 | xxd -r -p | base64 -w0); fi
+    if [[ -n $hash ]]; then csp="default-src 'none'; script-src 'sha256-$hash' 'self' file:; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
+    else csp="default-src 'none'; script-src 'unsafe-inline' 'self' file:; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"; fi
+    printf '%s\n' "${html//__CSP__/$csp}" >"$d/.index.$$" && mv -f -- "$d/.index.$$" "$d/index.html"
+}
+
+# sitemap_build <status> <rawdir> <procdir> [live]
+sitemap_build() {
+    local status=$1 raw=$2 proc=$3 live=${4:-0} d cur ec fin
+    sitemap_prepare || return 1
+    d=$(sitemap_dir); mkdir -p -- "$TMP_APP/sm"
+    cur="$TMP_APP/sm/cur.tsv"; ec="$TMP_APP/sm/edits.clean"; fin="$TMP_APP/sm/final.txt"
+    sitemap_collect "$raw" "$proc" "$cur" "$live"
+    sitemap_merge "$cur"
+    sitemap_edits_clean "$ec"
+    sitemap_write_data "$status" "$ec"
+    [[ -f $d/index.html ]] && (( live )) || sitemap_write_html
+    if (( ! live )); then
+        sitemap_final_urls "$ec" "$fin"
+        cp -- "$fin" "$d/sitemap-urls.txt"
+        SM_N=$(count_lines "$fin"); SM_MAN=$(grep -c '^ADD' "$ec" 2>/dev/null); SM_REM=$(grep -cE '^(DEL|TREE)' "$ec" 2>/dev/null)
+    fi
+    return 0
+}
+
+# ---- ao vivo (durante a descoberta) -----------------------------------------
+sitemap_live_loop() {
+    local sig last="" iv=$SITEMAP_INTERVAL t0 sp=""
+    TMP_APP="$TMP_APP/live"; mkdir -p -- "$TMP_APP"
+    trap '[[ -n $sp ]] && kill "$sp" 2>/dev/null; exit 0' TERM INT
+    while :; do
+        sleep "$iv" & sp=$!; wait "$sp" 2>/dev/null; sp=""
+        sig=$(stat -c '%s' "$RAW_DIR"/*.txt 2>/dev/null | tr '\n' ' ' | cksum)
+        [[ $sig == "$last" ]] && continue
+        last=$sig; t0=$SECONDS
+        sitemap_build running "$RAW_DIR" "$PROC_DIR" 1 2>/dev/null
+        iv=$(( SECONDS - t0 )); (( iv = iv * 2 )); (( iv < SITEMAP_INTERVAL )) && iv=$SITEMAP_INTERVAL
+    done
+}
+
+sitemap_live_start() {
+    (( ENABLE_SITEMAP && SITEMAP_LIVE )) || return 0
+    (( DRY_RUN )) && return 0
+    sitemap_prepare || return 0
+    # primeira versão já com o histórico acumulado e status "running"
+    sitemap_build running "$RAW_DIR" "$PROC_DIR" 1 || return 0
+    printf '%s\n' "$(sitemap_dir)" >>"$TMP_ROOT/active-sitemaps"
+    ( sitemap_live_loop ) &
+    SM_PID=$!; register_child "$SM_PID"
+    log_info "mapa do site (ao vivo): ${APP_DIR#"$OUT_BASE"/}/sitemap/index.html"
+}
+
+sitemap_live_stop() {
+    [[ -n $SM_PID ]] || return 0
+    kill "$SM_PID" 2>/dev/null; wait "$SM_PID" 2>/dev/null; SM_PID=""
+}
+
+sitemap_finalize() {
+    (( ENABLE_SITEMAP )) || return 0
+    (( DRY_RUN )) && { log_info "[dry-run] mapa do site não gerado"; return 0; }
+    sitemap_live_stop
+    if sitemap_build done "$RAW_DIR" "$PROC_DIR" 0; then
+        [[ -f $(sitemap_dir)/sitemap-urls.txt ]] && cp -- "$(sitemap_dir)/sitemap-urls.txt" "$PROC_DIR/sitemap-urls.txt"
+        log_ok "mapa do site: $SM_N URLs ($SM_MAN manuais, $SM_REM remoções) — ${APP_DIR#"$OUT_BASE"/}/sitemap/index.html"
+    fi
+}
+
+# índice do projeto: reports/sitemap/index.html (estático)
+sitemap_project_index() {
+    (( ENABLE_SITEMAP )) || return 0
+    (( DRY_RUN )) && return 0
+    [[ -d $OUT_BASE/apps ]] || return 0
+    local d app n out rows=""
+    d="$OUT_BASE/reports/sitemap"
+    safe_mkdir "$OUT_BASE/reports" && safe_mkdir "$d" || return 0
+    out="$d/.index.$$"
+    for app in $(find "$OUT_BASE/apps" -mindepth 2 -maxdepth 2 -type d -name sitemap -printf '%h\n' 2>/dev/null | LC_ALL=C sort); do
+        local id=${app##*/}; [[ -f $app/sitemap/seen.tsv ]] || continue
+        n=$(count_lines "$app/sitemap/seen.tsv")
+        rows+="<tr><td><a href=\"../../apps/$(printf '%s' "$id" | html_escape)/sitemap/index.html\">$(printf '%s' "$id" | html_escape)</a></td><td>$n</td></tr>"
+    done
+    {
+        printf '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src '"'none'"'; style-src '"'unsafe-inline'"'">'
+        printf '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Mapas do site — %s</title>' "$(printf '%s' "${PROJECT_NAME:-}" | html_escape)"
+        printf '<style>:root{color-scheme:light dark}body{font:14px system-ui,sans-serif;margin:1.5rem}table{border-collapse:collapse}td,th{border:1px solid #8886;padding:4px 12px}</style></head><body>'
+        printf '<h1>Mapas do site — %s</h1><p>Um mapa por domínio/subdomínio (abra pelo navegador; as páginas usam apenas arquivos locais).</p>' "$(printf '%s' "${PROJECT_NAME:-}" | html_escape)"
+        printf '<table><tr><th>App</th><th>URLs mapeadas</th></tr>%s</table></body></html>\n' "$rows"
+    } >"$out" && mv -f -- "$out" "$d/index.html"
+}
+
+# ---- subcomando `sitemap` (reconstrói a partir do último run + edições) -----------------
+declare -a SM_OPS=()
+SM_SERVE=0
+
+sitemap_cmd() {
+    local -a ids=(); local id host port rec n=0 app_dir latest
+    if [[ -s ${TARGETS_RAW:-/nonexistent} ]]; then
+        while IFS='|' read -r host _ port; do [[ -n $host ]] && ids+=("${host}${port:+_$port}"); done <"$TARGETS_FILE"
+    else
+        while IFS= read -r id; do ids+=("$id"); done < <(find "$OUT_BASE/apps" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
+    fi
+    (( ${#ids[@]} )) || die "nenhum app encontrado em $OUT_BASE/apps — rode uma análise primeiro"
+    if (( ${#SM_OPS[@]} || SM_SERVE )) && (( ${#ids[@]} != 1 )); then die "--add/--remove/--serve exigem exatamente um app (use -u host)"; fi
+    for id in "${ids[@]}"; do
+        app_dir="$OUT_BASE/apps/$id"; latest="$app_dir/latest"
+        [[ -d $app_dir ]] || { log_warn "app sem dados: $id"; continue; }
+        APP_ID=$id; APP_DIR=$app_dir; APP_HOST=$id
+        [[ $id =~ ^(.*)_([0-9]+)$ ]] && APP_HOST=${BASH_REMATCH[1]}
+        TMP_APP="$TMP_ROOT/sm-$id"; mkdir -p -m 700 -- "$TMP_APP"
+        build_scope "$APP_HOST" || continue
+        if [[ -L $latest && -d $latest ]]; then RUN_NAME=$(basename -- "$(readlink -f -- "$latest")"); RAW_DIR="$latest/raw"; PROC_DIR="$latest/processed"
+        else RUN_NAME=manual; RAW_DIR="$TMP_APP/none"; PROC_DIR="$TMP_APP/none"; mkdir -p -- "$RAW_DIR"; fi
+        sitemap_prepare || continue
+        sitemap_apply_ops
+        sitemap_build done "$RAW_DIR" "$PROC_DIR" 0
+        log_ok "mapa do site: $id — $SM_N URLs ($SM_MAN manuais, $SM_REM remoções) → $(sitemap_dir)/index.html"
+        n=$((n + 1))
+    done
+    (( n )) || die "nenhum mapa gerado"
+    sitemap_project_index
+    if (( SM_SERVE )); then sitemap_serve; fi
+}
+
+# --add/--remove/--remove-tree pela linha de comando (gravam em sitemap-edits.tsv)
+sitemap_apply_ops() {
+    (( ${#SM_OPS[@]} )) || return 0
+    local f op u note norm; f="$(sitemap_dir)/sitemap-edits.tsv"
+    [[ -L $f ]] && { log_err "sitemap-edits.tsv é symlink"; return 1; }
+    [[ -f $f ]] || printf '# atl4s.sitemap-edits/1 app=%s\n' "$APP_ID" >"$f"
+    for rec in "${SM_OPS[@]}"; do
+        IFS=$'\t' read -r op u note <<<"$rec"
+        case $op in
+            ADD) norm=$(printf '%s\n' "$u" | normalize_urls | scope_filter "$ROOTS_FILE")
+                 [[ -n $norm ]] || { log_warn "ignorado (inválida ou fora do escopo): $u"; continue; }
+                 printf 'ADD\t%s\t%s\n' "$norm" "$(_sm_note "$note")" | safe_append "$f" ;;
+            DEL|TREE) [[ $u =~ ^https?://[^[:space:][:cntrl:]]+$ ]] || { log_warn "URL inválida: $u"; continue; }
+                 printf '%s\t%s\n' "$op" "$u" | safe_append "$f" ;;
+        esac
+    done
+    SM_OPS=()
+}
+
+sitemap_serve() {
+    have python3 || die "--serve requer python3"
+    local py="$ATL4SAPP_HOME/lib/sitemap_server.py" tok; [[ -r $py ]] || die "sitemap_server.py ausente"
+    tok=$(rand_hex 16)
+    log_info "servidor local do mapa (somente 127.0.0.1) — Ctrl+C encerra"
+    python3 -I "$py" --dir "$(sitemap_dir)" --token "$tok" -- \
+        "$ATL4SAPP_HOME/bin/atl4sapp" sitemap --project "$PROJECT_ROOT" -u "$APP_HOST${APP_PORT:+:$APP_PORT}" --no-banner -q
+}

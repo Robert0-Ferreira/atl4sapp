@@ -96,6 +96,8 @@ write_summary() {
             "$(find "$SHOT_DIR" -maxdepth 2 -type f \( -name '*.png' -o -name '*.jpg' \) 2>/dev/null | wc -l | tr -d ' ')"
         printf ' "new_since_previous":{"urls":%s,"assets":%s,"js":%s,"api":%s},\n' \
             "$(_n "$DIFF_DIR/new-urls.txt")" "$(_n "$DIFF_DIR/new-assets.txt")" "$(_n "$DIFF_DIR/new-js.txt")" "$(_n "$DIFF_DIR/new-api.txt")"
+        printf ' "sitemap":{"enabled":%s,"urls":%s,"manual":%s,"removed":%s,"path":%s},\n' \
+            "$([[ ${ENABLE_SITEMAP:-1} == 1 ]] && echo true || echo false)" "${SM_N:-0}" "${SM_MAN:-0}" "${SM_REM:-0}" "$(json_str "apps/$APP_ID/sitemap/index.html")"
         printf ' "tools":['
         if [[ -s $STATUS_FILE ]]; then
             while IFS=$'\t' read -r r st sec ln; do
@@ -142,7 +144,7 @@ write_manifest() {
         printf '{"schema":"atl4s.manifest/1","tool":"ATL4SAPP","version":%s,"app":%s,"host":%s,"run":%s,"files":[' \
             "$(json_str "$ATL4SAPP_VERSION")" "$(json_str "$APP_ID")" "$(json_str "$APP_HOST")" "$(json_str "$RUN_NAME")"
         for rel in processed/urls.txt processed/paths.txt processed/params.txt processed/js.txt processed/api.txt processed/graphql.txt processed/swagger.txt \
-                   processed/files.txt assets/discovered-subs.txt assets/new-assets.txt assets/external-hosts.txt assets/asset-types.json \
+                   processed/files.txt processed/sitemap-urls.txt assets/discovered-subs.txt assets/new-assets.txt assets/external-hosts.txt assets/asset-types.json \
                    technologies/technologies.txt technologies/favicons.txt baseline.json summary.json; do
             p="$RUN_DIR/$rel"; [[ -f $p ]] || continue
             role=${rel##*/}; role=${role%.*}

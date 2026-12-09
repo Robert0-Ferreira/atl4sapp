@@ -227,6 +227,7 @@ USO
   atl4sapp [run] [opções] [alvos]    pipeline completo
   atl4sapp crawl|assets|technologies|screenshots [opções]   etapa isolada
   atl4sapp report [--json --csv --html]                     reexporta relatórios
+  atl4sapp sitemap [-u HOST] [--serve]                      (re)gera o mapa HTML do site e aplica edições
 
 PROJETO (sem caminhos fixos; prioridade: 1 > 2 > 3 > 4 > 5)
       --project DIR|NOME    1) projeto explícito (DIR com atl4s.project)
@@ -274,6 +275,11 @@ MODOS
       --interval DUR        intervalo (30s|15m|6h|1d)   --max-runs N
       --json --csv --html   exporta relatórios em reports/<ts>/
       --no-banner --no-animation --no-color
+
+MAPA DO SITE (apps/<app>/sitemap/index.html — pastas, organograma e lista; editável)
+      --no-sitemap          não gera o mapa           --sitemap-interval SEG  atualização ao vivo (padrão 5)
+      sitemap --add URL [--note TXT] | --remove URL | --remove-tree PREFIXO   edita pela linha de comando
+      sitemap --serve       abre o mapa num servidor local (127.0.0.1) que salva as edições direto no projeto
 
 MANUTENÇÃO
       --install-deps        instala katana gau waybackurls hakrawler xnlinkfinder subjs uro unfurl gowitness

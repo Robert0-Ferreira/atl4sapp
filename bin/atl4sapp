@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  ATL4SAPP v1.1 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
+#  ATL4SAPP v1.3 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
 #  "O que existe dentro dos hosts descobertos pelo ATL4SDNS?"
 #
 #  Descobrir. Classificar. Organizar. Documentar.
@@ -16,7 +16,7 @@ _self=$(readlink -f -- "${BASH_SOURCE[0]}") || { echo "não foi possível resolv
 ATL4SAPP_HOME=${_self%/bin/*}
 [[ -d $ATL4SAPP_HOME/lib ]] || { echo "instalação corrompida: $ATL4SAPP_HOME/lib não existe" >&2; exit 1; }
 
-for _lib in helpers jsonx config project display scope parsing assets technologies discovery screenshots runs inventory report deps app; do
+for _lib in helpers jsonx config project display scope parsing assets technologies discovery screenshots runs sitemap inventory report deps app; do
     _f="$ATL4SAPP_HOME/lib/$_lib.sh"
     [[ -r $_f && ! -L $_f ]] || { echo "biblioteca ausente/ilegível: $_f" >&2; exit 1; }
     if [[ -n $(find "$_f" -maxdepth 0 \( -perm -0002 -o ! -user "$(id -u)" -a ! -user 0 \) 2>/dev/null) ]]; then
@@ -33,7 +33,7 @@ unset _lib _f _self
 PROFILE=""; COMPANY=""; TARGET_FILE=""; OUTPUT_DIR=""; INIT_NAME=""
 CLI_THREADS=""; CLI_RATE=""; CLI_TIMEOUT=""; CLI_APPS_PAR=""; CLI_VALIDATE=""
 CLI_GLOBAL_RL=""; CLI_GLOBAL_THR=""; CLI_INTERVAL=""; CLI_MAX_RUNS=""
-CLI_SCOPE_FILE=""; CLI_WHATWEB=0; NO_FAVICON=0; CONTINUOUS=0
+CLI_SCOPE_FILE=""; CLI_WHATWEB=0; NO_FAVICON=0; CONTINUOUS=0; NO_SITEMAP=0; CLI_SM_INTERVAL=""
 declare -a CLI_SCOPE_REGEX=() CLI_SCOPE_EXCLUDE=()
 ONLY_TOOLS=""; SKIP_TOOLS=""
 DRY_RUN=0; NO_PROBE=0; NO_SCREENSHOTS=0; NO_URO=0; YES=0
@@ -56,6 +56,7 @@ parse_args() {
         technologies) SUBCMD=technologies; DO_DISCOVER=0; DO_PARSE=0; DO_ASSETS=0; DO_SHOTS=0; shift ;;
         screenshots) SUBCMD=screenshots; DO_DISCOVER=0; DO_PARSE=0; DO_ASSETS=0; DO_TECH=0; shift ;;
         report)      ACTION=report; SUBCMD=report; shift ;;
+        sitemap)     ACTION=sitemap; SUBCMD=sitemap; DO_DISCOVER=0; DO_PARSE=0; DO_ASSETS=0; DO_TECH=0; DO_SHOTS=0; shift ;;
     esac
     while (( $# )); do
         case $1 in
@@ -104,6 +105,14 @@ parse_args() {
             --whatweb-on)      CLI_WHATWEB=1 ;;
             --no-favicon)      NO_FAVICON=1 ;;
             --no-reuse)        NO_REUSE=1 ;;
+            --no-sitemap)      NO_SITEMAP=1 ;;
+            --sitemap-interval) needv "$1" "${2-}"; CLI_SM_INTERVAL=$2; shift ;;
+            --serve)           SM_SERVE=1 ;;
+            --add)             needv "$1" "${2-}"; SM_OPS+=("ADD"$'\t'"$2"$'\t'); shift ;;
+            --note)            needv "$1" "${2-}"; (( ${#SM_OPS[@]} )) || die "--note deve vir depois de --add"
+                               SM_OPS[-1]="${SM_OPS[-1]%$'\t'*}"$'\t'"$2"; shift ;;
+            --remove)          needv "$1" "${2-}"; SM_OPS+=("DEL"$'\t'"$2"$'\t'); shift ;;
+            --remove-tree)     needv "$1" "${2-}"; SM_OPS+=("TREE"$'\t'"$2"$'\t'); shift ;;
             --only)            needv "$1" "${2-}"; ONLY_TOOLS=${2,,}; shift ;;
             --only=*)          ONLY_TOOLS=${1#*=} ;;
             --skip)            needv "$1" "${2-}"; SKIP_TOOLS=${2,,}; shift ;;
@@ -163,8 +172,14 @@ on_interrupt() {
 }
 
 mark_incomplete() {
-    [[ -n $TMP_ROOT && -f $TMP_ROOT/active-runs ]] || return 0
-    local r
+    [[ -n $TMP_ROOT ]] || return 0
+    local r sd
+    if [[ -f $TMP_ROOT/active-sitemaps ]]; then
+        while IFS= read -r sd; do
+            [[ -f $sd/sitemap-data.js && ! -L $sd/sitemap-data.js ]] && sed -i '1s/"status":"running"/"status":"interrupted"/' "$sd/sitemap-data.js" 2>/dev/null
+        done <"$TMP_ROOT/active-sitemaps"
+    fi
+    [[ -f $TMP_ROOT/active-runs ]] || return 0
     while IFS= read -r r; do
         [[ -d $r ]] || continue
         if ! grep -qxF -- "$r" "$TMP_ROOT/done-runs" 2>/dev/null; then
@@ -270,6 +285,13 @@ main() {
 
     if [[ $ACTION == report ]]; then
         prepare_out_base; report_only; exit 0
+    fi
+    if [[ $ACTION == sitemap ]]; then
+        load_scope_config
+        if [[ -s $TARGETS_RAW ]]; then
+            TARGETS_FILE="$TMP_ROOT/targets.tsv"; awk -F'|' '!seen[$1 "_" $3]++' "$TARGETS_RAW" >"$TARGETS_FILE"
+        fi
+        prepare_out_base; sitemap_cmd; exit 0
     fi
     load_scope_config
     log_info "ATL4SAPP v$ATL4SAPP_VERSION | perfil: $PROFILE ($PROFILE_DESC) | comando: $SUBCMD | log: $LOG_FILE"
