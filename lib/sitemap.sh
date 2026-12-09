@@ -365,7 +365,82 @@ sitemap_project_index() {
 # ---- subcomando `sitemap` (reconstrói a partir do último run + edições) -----------------
 declare -a SM_OPS=() SM_CHECK=()
 SM_CHECK_MODE=""
-SM_SERVE=0
+SM_SERVE=0; SM_IMPORT=""; SM_KEEP_DEAD=0
+
+# ---- importar lista de URLs (txt) e distribuir pelos apps ---------------------------------
+# sitemap_import_split <arquivo> : separa por host -> $IMP_DIR/<app>.txt ; relatório em IMP_RES
+IMP_DIR=""; IMP_RES=""; IMP_IDS=()
+sitemap_import_split() {
+    local f=$1 line u host port id n=0 bad=0 base; IMP_IDS=()
+    [[ -f $f && -r $f && ! -L $f ]] || { log_err "arquivo de URLs inválido (inexistente, ilegível ou symlink): $f"; return 1; }
+    (( $(stat -c %s -- "$f" 2>/dev/null || echo 0) <= 10485760 )) || { log_err "arquivo grande demais (máx. 10 MB)"; return 1; }
+    IMP_DIR="$TMP_ROOT/imp"; rm -rf -- "$IMP_DIR"; mkdir -p -m 700 -- "$IMP_DIR"; IMP_RES="$IMP_DIR/results.tsv"; : >"$IMP_RES"
+    local -A known=()
+    for id in "${@:2}"; do known[$id]=1; done
+    local -a cand=()
+    while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}; line=${line#"${line%%[![:space:]]*}"}; line=${line%"${line##*[![:space:]]}"}
+        [[ -z $line || $line == \#* ]] && continue
+        line=${line%%[[:space:]]*}                       # só o 1º campo (ignora comentários na linha)
+        (( ++n > 50000 )) && { log_warn "limite de 50000 linhas — o restante foi ignorado"; break; }
+        if [[ $line =~ ^https?:// ]]; then cand+=("$line")
+        elif [[ $line == *://* ]]; then printf '%s\t-\tinválida (esquema não suportado)\t\n' "$line" >>"$IMP_RES"; continue
+        else cand+=("https://$line" "http://$line"); fi
+    done <"$f"
+    local rx='^https?://([^/?#@]*@)?([A-Za-z0-9._-]+)(:([0-9]+))?([/?#].*)?$' sch
+    while IFS= read -r u; do
+        [[ -n $u ]] || continue
+        if [[ ! $u =~ $rx ]]; then printf '%s\t-\tinválida\t\n' "$u" >>"$IMP_RES"; bad=$((bad + 1)); continue; fi
+        host=${BASH_REMATCH[2],,}; port=${BASH_REMATCH[4]}; sch=${u%%://*}
+        [[ $port == 80 && $sch == http || $port == 443 && $sch == https ]] && port=""
+        id=$host; [[ -n $port ]] && id="${host}_$port"
+        if [[ -z ${known[$id]:-} ]]; then printf '%s\t%s\tsem app\trode: atl4sapp -u %s\n' "$u" "$id" "$host" >>"$IMP_RES"; continue; fi
+        printf '%s\n' "$u" >>"$IMP_DIR/$id.txt"
+    done < <(printf '%s\n' "${cand[@]}" | normalize_urls | LC_ALL=C sort -u)
+    for f in "$IMP_DIR"/*.txt; do [[ -e $f ]] || continue; base=${f##*/}; IMP_IDS+=("${base%.txt}"); done
+    log_info "lista lida: $(( ${#cand[@]} )) entradas → ${#IMP_IDS[@]} app(s) com URLs; $(grep -c $'\tsem app\t' "$IMP_RES") sem app; $bad inválidas"
+    return 0
+}
+
+# aplica ao app atual (contexto de escopo já montado): valida HTTP/HTTPS e adiciona as acessíveis
+sitemap_import_apply() {
+    local list="$IMP_DIR/$APP_ID.txt" d f u code norm inscope="$TMP_APP/imp-in.txt" n_add=0 n_dead=0 n_out=0 note
+    [[ -s $list ]] || return 0; d=$(sitemap_dir); f="$d/sitemap-edits.tsv"
+    note="import:$(basename -- "$SM_IMPORT")"
+    scope_filter "$ROOTS_FILE" <"$list" >"$inscope"
+    while IFS= read -r u; do grep -qxF -- "$u" "$inscope" || { printf '%s\t%s\tfora do escopo\t\n' "$u" "$APP_ID" >>"$IMP_RES"; n_out=$((n_out + 1)); }; done <"$list"
+    [[ -s $inscope ]] || return 0
+    mapfile -t SM_CHECK <"$inscope"
+    sitemap_run_checks
+    [[ -L $f ]] && { log_err "sitemap-edits.tsv é symlink"; return 1; }
+    [[ -f $f ]] || printf '# atl4s.sitemap-edits/1 app=%s\n' "$APP_ID" >"$f"
+    while IFS= read -r u; do
+        norm=$u; [[ $u =~ ^https?://[^/?#]+$ ]] && norm="$u/"
+        code=$(LC_ALL=C awk -F'\t' -v a="$u" -v b="$norm" '$1==a || $1==b { c=$2 } END { print c+0 }' "$d/checks.tsv")
+        if LC_ALL=C awk -F'\t' -v u="$u" '$1=="ADD" && $2==u { f=1 } END { exit !f }' "$f"; then
+            printf '%s\t%s\tjá estava no mapa\t%s\n' "$u" "$APP_ID" "$code" >>"$IMP_RES"
+        elif sitemap_is_alive "$code"; then
+            printf 'ADD\t%s\t%s\n' "$u" "$(_sm_note "$note")" | safe_append "$f"; n_add=$((n_add + 1))
+            printf '%s\t%s\tadicionada\t%s\n' "$u" "$APP_ID" "$code" >>"$IMP_RES"
+        elif (( SM_KEEP_DEAD )); then
+            printf 'ADD\t%s\t%s\n' "$u" "$(_sm_note "$note (inacessível)")" | safe_append "$f"; n_add=$((n_add + 1))
+            printf '%s\t%s\tadicionada (inacessível)\t%s\n' "$u" "$APP_ID" "$code" >>"$IMP_RES"
+        else
+            n_dead=$((n_dead + 1)); printf '%s\t%s\tdescartada (inacessível)\t%s\n' "$u" "$APP_ID" "$code" >>"$IMP_RES"
+        fi
+    done <"$inscope"
+    log_ok "import [$APP_ID]: $n_add adicionada(s), $n_dead descartada(s) por inacessíveis, $n_out fora do escopo"
+}
+
+sitemap_import_report() {
+    [[ -s $IMP_RES ]] || return 0
+    local out="$OUT_BASE/reports/sitemap"; mkdir -p -- "$out"; out="$out/import-$(date +%Y-%m-%d_%H-%M-%S).tsv"
+    { printf '# url\tapp\tresultado\thttp\n'; LC_ALL=C sort -t $'\t' -k3,3 -k1,1 "$IMP_RES"; } >"$out"
+    chmod 640 -- "$out" 2>/dev/null
+    log_info "resumo da importação:"
+    LC_ALL=C awk -F'\t' '{ n[$3]++ } END { for (k in n) printf "    %-28s %d\n", k, n[k] }' "$IMP_RES" | LC_ALL=C sort >&2
+    log_ok "relatório: ${out#"$OUT_BASE"/}"
+}
 
 sitemap_cmd() {
     local -a ids=(); local id host port rec n=0 app_dir latest
@@ -375,6 +450,11 @@ sitemap_cmd() {
         while IFS= read -r id; do ids+=("$id"); done < <(find "$OUT_BASE/apps" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
     fi
     (( ${#ids[@]} )) || die "nenhum app encontrado em $OUT_BASE/apps — rode uma análise primeiro"
+    if [[ -n $SM_IMPORT ]]; then
+        sitemap_import_split "$SM_IMPORT" "${ids[@]}" || exit 1
+        ids=("${IMP_IDS[@]}")
+        if (( ! ${#ids[@]} )); then sitemap_import_report; die "nenhuma URL da lista pertence a um app existente"; fi
+    fi
     if (( ${#SM_OPS[@]} || ${#SM_CHECK[@]} || SM_SERVE )) && (( ${#ids[@]} != 1 )); then die "--add/--remove/--verify/--serve exigem exatamente um app (use -u host)"; fi
     for id in "${ids[@]}"; do
         app_dir="$OUT_BASE/apps/$id"; latest="$app_dir/latest"
@@ -386,6 +466,7 @@ sitemap_cmd() {
         if [[ -L $latest && -d $latest ]]; then RUN_NAME=$(basename -- "$(readlink -f -- "$latest")"); RAW_DIR="$latest/raw"; PROC_DIR="$latest/processed"
         else RUN_NAME=manual; RAW_DIR="$TMP_APP/none"; PROC_DIR="$TMP_APP/none"; mkdir -p -- "$RAW_DIR"; fi
         sitemap_prepare || continue
+        [[ -n $SM_IMPORT ]] && sitemap_import_apply
         sitemap_apply_ops
         sitemap_run_checks
         sitemap_build done "$RAW_DIR" "$PROC_DIR" 0
@@ -395,6 +476,7 @@ sitemap_cmd() {
     done
     (( n )) || die "nenhum mapa gerado"
     sitemap_project_index
+    [[ -n $SM_IMPORT ]] && sitemap_import_report
     if (( SM_SERVE )); then sitemap_serve; fi
 }
 

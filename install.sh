@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ATL4SAPP v1.6.0 - instalador (sem workspace fixo). Uso: sudo ./install.sh [--deps] [--force] [--dir /opt/atl4sapp] [--bin /usr/local/bin/atl4sapp]
+# ATL4SAPP v1.7.0 - instalador (sem workspace fixo). Uso: sudo ./install.sh [--deps] [--force] [--dir /opt/atl4sapp] [--bin /usr/local/bin/atl4sapp]
 set -uo pipefail
 
 INSTALL_DIR=/opt/atl4sapp

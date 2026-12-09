@@ -1,4 +1,4 @@
-# ATL4SAPP v1.6 — Atlas Application Discovery
+# ATL4SAPP v1.7 — Atlas Application Discovery
 
 Módulo 2 da suíte ATL4S (após ATL4SDNS). **Descobrir. Classificar. Organizar. Documentar.**
 Não faz varredura de vulnerabilidades (reservada ao futuro ATL4SVULN); apenas gera saídas estruturadas para ele.
@@ -39,6 +39,9 @@ cd ~/hacking/alvos/acme
 atl4sdns normal && atl4sapp --profile normal      # ou: atl4sdns normal --then-app
 ```
 O ATL4SAPP lê `all-alive.txt` (gerado pelo ATL4SDNS) e respeita `inputs/exclude.txt`.
+
+## Novidades da v1.7
+- **Importar lista de URLs**: `atl4sapp --import-urls lista.txt` lê, valida (HTTP+HTTPS) e distribui as URLs pelos apps existentes; só as acessíveis entram no mapa (`--keep-dead` para manter todas). Relatório em `reports/sitemap/`.
 
 ## Novidades da v1.6
 - **HTTP e HTTPS sempre testados separadamente** (`PROBE_BOTH_SCHEMES=1`): evita perder o caso em que o HTTPS leva a um site diferente do HTTP.

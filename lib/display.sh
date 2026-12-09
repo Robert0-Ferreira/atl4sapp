@@ -176,6 +176,7 @@ MODOS
 MAPA DO SITE (apps/<app>/sitemap/index.html — pastas, organograma e lista; editável)
       --no-sitemap          não gera o mapa           --sitemap-interval SEG  atualização ao vivo (padrão 5)
       sitemap --add URL [--note TXT] | --remove URL | --remove-tree PREFIXO   edita pela linha de comando
+      sitemap --import-urls LISTA.txt [--keep-dead]   lê uma lista de URLs, valida (HTTP/HTTPS) e distribui pelos apps existentes
       sitemap --verify URL | --verify-new | --verify-all   valida se as URLs respondem e atualiza os .txt (alive/dead/unchecked)
       sitemap --serve       abre o mapa num servidor local (127.0.0.1) que salva as edições direto no projeto
 

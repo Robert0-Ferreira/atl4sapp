@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.7.0 — importar lista de URLs
+- **`atl4sapp --import-urls LISTA.txt [--keep-dead]`** (também `sitemap --import-urls`): lê um `.txt` (uma URL ou host/caminho por linha; `#` comenta), normaliza, **distribui pelos apps existentes** conforme o host, aplica escopo/exclusões, **valida em HTTP e HTTPS** e adiciona ao mapa só as acessíveis (com `--keep-dead` adiciona também as inacessíveis, marcadas). Linhas sem esquema testam `https://` e `http://`.
+- Relatório por URL em `reports/sitemap/import-<data>.tsv` (adicionada, já estava no mapa, descartada, fora do escopo, sem app, inválida). Hosts sem app indicam o comando `atl4sapp -u HOST` para criar o app.
+- As URLs entram como edições manuais (`sitemap-edits.tsv`, nota `import:<arquivo>`), persistem entre execuções e não duplicam.
+
 ## v1.6.0 — HTTP e HTTPS testados separadamente + informações da página no mapa
 - **HTTP e HTTPS sempre sondados** (`PROBE_BOTH_SCHEMES=1`, padrão): o httpx roda com `-nf` e o fallback curl testa os dois esquemas, mesmo quando o alvo veio com `http://` ou `https://`. Resolve o caso em que o HTTPS leva a um site diferente do HTTP. `live-urls.txt` passa a ter os dois, então o crawling cobre ambos.
 - **Mapa do site (HTML)**: HTTP e HTTPS da mesma URL agora ficam no mesmo nó, com selos por esquema (`HTTPS 200`, `HTTP 301 → https`, `—` quando não visto). Detecta e destaca **divergências** (um esquema responde e o outro não, redirecionamento para outro host, títulos ou tamanhos muito diferentes) com `⚠`.

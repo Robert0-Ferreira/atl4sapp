@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  ATL4SAPP v1.6.0 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
+#  ATL4SAPP v1.7.0 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
 #  "O que existe dentro dos hosts descobertos pelo ATL4SDNS?"
 #
 #  Descobrir. Classificar. Organizar. Documentar.
@@ -112,6 +112,8 @@ parse_args() {
             --note)            needv "$1" "${2-}"; (( ${#SM_OPS[@]} )) || die "--note deve vir depois de --add"
                                SM_OPS[-1]="${SM_OPS[-1]%$'\t'*}"$'\t'"$2"; shift ;;
             --verify)          needv "$1" "${2-}"; SM_CHECK+=("$2"); shift ;;
+            --import-urls|--urls) needv "$1" "${2-}"; SM_IMPORT=$2; ACTION=sitemap; SUBCMD=sitemap; DO_DISCOVER=0; DO_PARSE=0; DO_ASSETS=0; DO_TECH=0; DO_SHOTS=0; shift ;;
+            --keep-dead)       SM_KEEP_DEAD=1 ;;
             --verify-new)      SM_CHECK_MODE=new ;;
             --verify-all)      SM_CHECK_MODE=all ;;
             --remove)          needv "$1" "${2-}"; SM_OPS+=("DEL"$'\t'"$2"$'\t'); shift ;;
