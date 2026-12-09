@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  ATL4SAPP v1.9.0 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
+#  ATL4SAPP v1.10.0 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
 #  "O que existe dentro dos hosts descobertos pelo ATL4SDNS?"
 #
 #  Descobrir. Classificar. Organizar. Documentar.
@@ -33,7 +33,7 @@ unset _lib _f _self
 PROFILE=""; COMPANY=""; TARGET_FILE=""; OUTPUT_DIR=""; INIT_NAME=""
 CLI_THREADS=""; CLI_RATE=""; CLI_TIMEOUT=""; CLI_APPS_PAR=""; CLI_VALIDATE=""
 CLI_GLOBAL_RL=""; CLI_GLOBAL_THR=""; CLI_INTERVAL=""; CLI_MAX_RUNS=""
-CLI_SCOPE_FILE=""; CLI_WHATWEB=0; NO_FAVICON=0; CONTINUOUS=0; NO_SITEMAP=0; NO_TRIAGE=0; NO_JSMINE=0; CLI_SM_INTERVAL=""
+CLI_SCOPE_FILE=""; CLI_WHATWEB=0; NO_FAVICON=0; CONTINUOUS=0; NO_SITEMAP=0; NO_TRIAGE=0; NO_JSMINE=0; NO_WORDLIST=0; CLI_WORDLIST=""; CLI_SM_INTERVAL=""
 declare -a CLI_SCOPE_REGEX=() CLI_SCOPE_EXCLUDE=()
 ONLY_TOOLS=""; SKIP_TOOLS=""
 DRY_RUN=0; NO_PROBE=0; NO_SCREENSHOTS=0; NO_URO=0; YES=0
@@ -108,6 +108,8 @@ parse_args() {
             --no-sitemap)      NO_SITEMAP=1 ;;
             --no-triage)       NO_TRIAGE=1 ;;
             --no-jsmine)       NO_JSMINE=1 ;;
+            --no-wordlist)     NO_WORDLIST=1 ;;
+            --wordlist)        needv "$1" "${2-}"; CLI_WORDLIST=$2; shift ;;
             --sitemap-interval) needv "$1" "${2-}"; CLI_SM_INTERVAL=$2; shift ;;
             --serve)           SM_SERVE=1 ;;
             --add)             needv "$1" "${2-}"; SM_OPS+=("ADD"$'\t'"$2"$'\t'); shift ;;

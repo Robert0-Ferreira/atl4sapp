@@ -1,4 +1,4 @@
-# ATL4SAPP v1.9 — Atlas Application Discovery
+# ATL4SAPP v1.10 — Atlas Application Discovery
 
 Módulo 2 da suíte ATL4S (após ATL4SDNS). **Descobrir. Classificar. Organizar. Documentar.**
 Não faz varredura de vulnerabilidades (reservada ao futuro ATL4SVULN); apenas gera saídas estruturadas para ele.
@@ -39,6 +39,9 @@ cd ~/hacking/alvos/acme
 atl4sdns normal && atl4sapp --profile normal      # ou: atl4sdns normal --then-app
 ```
 O ATL4SAPP lê `all-alive.txt` (gerado pelo ATL4SDNS) e respeita `inputs/exclude.txt`.
+
+## Novidades da v1.10
+- **Wordlist de descoberta de conteúdo em português** (`--no-wordlist` desliga): soma ~260 termos comuns em sites brasileiros (área-cliente, financeiro, segunda-via, ouvidoria, trabalhe-conosco, intranet, licitações…) a uma wordlist externa opcional (`--wordlist ARQUIVO`, ex.: SecLists). Reaproveita o filtro de soft-404/catch-all.
 
 ## Novidades da v1.9
 - **Mineração de JavaScript** (`--no-jsmine` desliga): baixa os `.js` em escopo e extrai endpoints, hosts externos, sourcemaps e possíveis segredos (mascarados) em `processed/js-*`. Endpoints só entram no mapa se confirmados por GET.

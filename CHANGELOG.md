@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.10.0 — wordlist de descoberta de conteúdo em português
+- **Nova sondagem `wordlist`** (`PROBE_CONTENT=1`, `--no-wordlist`): soma a uma wordlist **PT-BR** embutida (~260 termos — admin, área-cliente, financeiro, segunda-via, ouvidoria, trabalhe-conosco, intranet, relatórios, licitações, etc., comuns em sites e portais de empresas brasileiras) uma wordlist externa opcional (`--wordlist ARQUIVO`, ex.: um arquivo do SecLists já instalado no Kali com `apt install seclists`). Útil porque muitos alvos brasileiros nomeiam diretórios/páginas em português, e as wordlists públicas mais usadas (SecLists etc.) são majoritariamente em inglês.
+- Reusa o mesmo filtro de soft-404/catch-all dos caminhos conhecidos (`probe_paths_strict`, refatorado de `probe_known_paths` na v1.9): um achado só conta se o status/corpo diferir do comportamento do host para um caminho aleatório.
+- Saídas: `processed/content-wordlist-status.txt`; URLs confirmadas entram no mapa via `raw/content-wordlist.txt`. Limite configurável `CONTENT_WORDLIST_MAX` (padrão 400 caminhos sondados).
+
 ## v1.9.0 — mineração de JavaScript
 - **Nova etapa `jsmine`** (`JS_MINE=1`, `--no-jsmine`): baixa os `.js` em escopo (até `JS_MINE_MAX`=40 arquivos, 3 MB cada, somente GET) e extrai: **endpoints/rotas** (`/api/...`, `/rest/...`, strings de rota), **hosts externos** referenciados, **sourcemaps** (`sourceMappingURL`) e **possíveis segredos** (chaves AWS/Google, JWT, tokens Slack/GitHub, chave privada, `apiKey/secret/password` fixos) — **sempre mascarados**.
 - Endpoints extraídos só entram no mapa se **confirmados** por GET e diferentes do comportamento catch-all do host (mesmo filtro dos caminhos conhecidos). Máx. `JS_MINE_PROBE_MAX`=300 sondagens.

@@ -105,6 +105,18 @@ probe_known_paths() {
     probe_paths_strict "$ATL4SAPP_HOME/wordlists/known-paths.txt" known "$RAW_DIR/known-paths.txt" "$PROC_DIR/known-paths-status.txt"
 }
 
+# Sondagem com wordlist de descoberta de conteúdo (PT-BR, mais uma extra opcional, ex.: SecLists).
+# Útil em empresas brasileiras, onde diretórios/paginas costumam ter nomes em português.
+probe_content_wordlist() {
+    (( DO_DISCOVER )) && (( PROBE_CONTENT )) && (( APP_ALIVE )) || return 0
+    local merged="$TMP_APP/content-wordlist.txt"
+    { [[ -r $CONTENT_WORDLIST ]] && cat -- "$CONTENT_WORDLIST"
+      [[ -n $CONTENT_WORDLIST_EXTRA && -r $CONTENT_WORDLIST_EXTRA ]] && cat -- "$CONTENT_WORDLIST_EXTRA"
+    } 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' | sortu | head -n "$CONTENT_WORDLIST_MAX" >"$merged"
+    [[ -s $merged ]] || { : >"$RAW_DIR/content-wordlist.txt"; return 0; }
+    probe_paths_strict "$merged" wordlist "$RAW_DIR/content-wordlist.txt" "$PROC_DIR/content-wordlist-status.txt"
+}
+
 # probe_paths_strict <lista-de-caminhos> <rotulo> <saida-urls> <saida-status>
 # (usada pelos caminhos conhecidos e pelos endpoints extraídos de JS; filtra comportamento catch-all)
 probe_paths_strict() {
@@ -143,6 +155,8 @@ discovery_stage2() {
         fi
     fi
     probe_known_paths &
+    _STAGE_PIDS+=("$!"); register_child "$!"
+    probe_content_wordlist &
     _STAGE_PIDS+=("$!"); register_child "$!"
     wait_stage
 }
