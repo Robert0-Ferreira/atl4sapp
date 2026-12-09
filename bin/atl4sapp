@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  ATL4SAPP v1.4 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
+#  ATL4SAPP v1.4.1 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
 #  "O que existe dentro dos hosts descobertos pelo ATL4SDNS?"
 #
 #  Descobrir. Classificar. Organizar. Documentar.
@@ -145,6 +145,7 @@ parse_args() {
             --dry-run)         DRY_RUN=1 ;;
             --no-banner)       SHOW_BANNER=0 ;;
             --no-animation)    ANIM=0 ;;
+            --animation)       ANIM=1 ;;
             --no-color)        COLOR=0 ;;
             --)                shift; break ;;
             -*)                die "Opção desconhecida: $1 (veja --help)" ;;

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.1 — banner padronizado e sem animação
+- A animação do planeta agora é **opcional**: por padrão só aparece o banner estático; use `--animation` para ligar (`--no-animation` continua aceito).
+- Banner refeito como um bloco único, **centralizado em 47 colunas** (planeta, wordmark ATL4S, tag do módulo, versão e slogan alinhados no mesmo eixo); removido o emoji de escudo (largura ambígua que desalinhava) e o texto agora é só de largura simples.
+- O banner só é fixado no topo quando o terminal tem altura suficiente (banner + 10 linhas).
+
 ## v1.4 — validação de acesso no mapa do site
 - Botões **✓ Validar novas / ✓ Validar todas / ✓ Validar este ramo / ✓ (por URL)** e opção "validar após adicionar" no diálogo de adicionar URL. Selos **● acessível** (verde) e **✕ inacessível** (vermelho) por URL e somados por pasta/host.
 - Critério: *acessível* = HTTP 2xx/3xx/401/403/405 (o servidor respondeu); *inacessível* = sem resposta, 404/410, 5xx e demais. Sem seguir redirecionamentos, só URLs dentro do escopo, timeout `SITEMAP_CHECK_TIMEOUT` (padrão 10 s), 8 em paralelo.

@@ -7,7 +7,7 @@
 [[ -n "${_ATL4SAPP_DISPLAY_LOADED:-}" ]] && return 0
 _ATL4SAPP_DISPLAY_LOADED=1
 
-QUIET=0; VERBOSE=0; COLOR=1; ANIM=1; SHOW_BANNER=1
+QUIET=0; VERBOSE=0; COLOR=1; ANIM=0; SHOW_BANNER=1
 LOG_FILE=""; APP_LOG=""; APP_TAG=""
 BANNER_H=0; PINNED=0; PLANET_R=6
 
@@ -133,24 +133,27 @@ planet_animate() {
     printf '\033[?25h'
 }
 
-# Wordmark ATL4S (marca da suíte + tag do módulo). Cor via ATL4S_COLOR (APP 141).
+# Wordmark ATL4S (marca da suíte + tag do módulo), já centralizado em 47 colunas.
+# Cor via ATL4S_COLOR (APP = 141). Somente caracteres de largura simples (sem emoji).
 atl4s_wordmark() {
 cat <<'WM'
-   █████╗ ████████╗██╗      ██╗  ██╗███████╗
-  ██╔══██╗╚══██╔══╝██║      ██║  ██║██╔════╝
-  ███████║   ██║   ██║      ███████║███████╗
-  ██╔══██║   ██║   ██║      ╚════██║╚════██║
-  ██║  ██║   ██║   ███████╗      ██║███████║
-  ╚═╝  ╚═╝   ╚═╝   ╚══════╝      ╚═╝╚══════╝
+    █████╗ ████████╗██╗     ██╗  ██╗███████╗
+   ██╔══██╗╚══██╔══╝██║     ██║  ██║██╔════╝
+   ███████║   ██║   ██║     ███████║███████╗
+   ██╔══██║   ██║   ██║     ╚════██║╚════██║
+   ██║  ██║   ██║   ███████╗     ██║███████║
+   ╚═╝  ╚═╝   ╚═╝   ╚══════╝     ╚═╝╚══════╝
 
-               SECURITY SUITE
+          S E C U R I T Y   S U I T E
+        ─────────────  ◆  ─────────────
 
-           ◉──────🛡──────◉
-
-             A T L 4 S A P P
-           App Discovery Framework
+                A T L 4 S A P P
+            App Discovery Framework
 WM
 }
+
+# centraliza texto ASCII em 47 colunas
+_center47() { local t=$1 p; p=$(( (47 - ${#t}) / 2 )); (( p < 0 )) && p=0; printf '%*s%s\n' "$p" '' "$t"; }
 
 banner_print() {
     local art line n=0 wm wmn=0
@@ -162,16 +165,16 @@ banner_print() {
     [[ -n $C_BLD ]] && printf '\033[38;5;%sm' "${ATL4S_COLOR:-141}"
     while IFS= read -r line; do printf '%s\n' "$line"; wmn=$((wmn + 1)); done <<<"$wm"
     [[ -n $C_BLD ]] && printf '\033[0m'
-    printf '   %sATL4SAPP v%s%s — Atlas Application Discovery\n' "$C_BLD" "$ATL4SAPP_VERSION" "$C_RST"
-    printf '   %sDiscover · Classify · Organize · Document%s\n\n' "$C_DIM" "$C_RST"
-    BANNER_H=$((n + wmn + 3))
+    printf '\n%s%s%s\n' "$C_BLD" "$(_center47 "ATL4SAPP v$ATL4SAPP_VERSION - Atlas Application Discovery")" "$C_RST"
+    printf '%s%s%s\n\n' "$C_DIM" "$(_center47 "Discover . Classify . Organize . Document")" "$C_RST"
+    BANNER_H=$((n + wmn + 4))
 }
 
 # Fixa o banner: região de rolagem começa abaixo dele.
 pin_banner() {
     [[ -t 1 ]] || return 0
     local rows; rows=$(tput lines 2>/dev/null) || return 0
-    (( rows > BANNER_H + 6 )) || return 0
+    (( rows > BANNER_H + 10 )) || return 0
     printf '\033[%d;%dr\033[%d;1H' $((BANNER_H + 1)) "$rows" $((BANNER_H + 1))
     PINNED=1
 }
@@ -274,7 +277,7 @@ MODOS
       --continuous          repete a cada continuous.interval (ex.: 6h)
       --interval DUR        intervalo (30s|15m|6h|1d)   --max-runs N
       --json --csv --html   exporta relatórios em reports/<ts>/
-      --no-banner --no-animation --no-color
+      --no-banner --no-color  (animação do planeta: só com --animation)
 
 MAPA DO SITE (apps/<app>/sitemap/index.html — pastas, organograma e lista; editável)
       --no-sitemap          não gera o mapa           --sitemap-interval SEG  atualização ao vivo (padrão 5)
