@@ -108,8 +108,11 @@ probe_known_paths() {
 # Sondagem com wordlist de descoberta de conteúdo (PT-BR, mais uma extra opcional, ex.: SecLists).
 # Útil em empresas brasileiras, onde diretórios/paginas costumam ter nomes em português.
 # Primeira wordlist do SecLists (se instalado) que exista, na ordem dada (maior cobertura primeiro).
+# big.txt vem primeiro: é a lista mais completa do SecLists para esse fim (combina raft/dirb/outras
+# fontes), e na prática (gobuster manual do usuário) foi a que mais achou coisa — vale a demora.
 _seclists_content_wordlist() {
     local f cands=(
+        "/usr/share/seclists/Discovery/Web-Content/big.txt"
         "/usr/share/seclists/Discovery/Web-Content/raft-large-words-lowercase.txt"
         "/usr/share/seclists/Discovery/Web-Content/raft-large-directories.txt"
         "/usr/share/seclists/Discovery/Web-Content/directory-list-2.3-medium.txt"
@@ -119,23 +122,87 @@ _seclists_content_wordlist() {
     return 1
 }
 
-# Soma wordlists técnicas (ORDS/APEX, JBoss/WildFly...) quando o fingerprint do host bate.
+# Soma wordlists técnicas (ORDS/APEX, JBoss/WildFly, PHP, ASP.NET, JSP/Tomcat, WordPress, phpMyAdmin...)
+# quando o fingerprint do host (technologies.txt) bate. As de ORDS/APEX e JBoss/WildFly vêm com o
+# ATL4SAPP; as demais (mais pesadas) só entram se existirem em CONTENT_WORDLIST_DIR (pasta própria
+# do usuário, configurável — ver CONTENT_WORDLIST_DIR em config/atl4sapp.conf).
 _tech_wordlists_for_app() {
     (( TECH_WORDLIST )) || return 0
-    local tf="$RUN_DIR/technologies/technologies.txt" sig
+    local tf="$RUN_DIR/technologies/technologies.txt" sig d="${CONTENT_WORDLIST_DIR:-}" f
     [[ -r $tf ]] || return 0
     sig=$(tr '[:upper:]' '[:lower:]' <"$tf")
     [[ $sig == *ords* || $sig == *apex* || $sig == *oracle* ]] && [[ -r $ATL4SAPP_HOME/wordlists/tech-ords-apex.txt ]] && cat -- "$ATL4SAPP_HOME/wordlists/tech-ords-apex.txt"
     [[ $sig == *wildfly* || $sig == *jboss* ]] && [[ -r $ATL4SAPP_HOME/wordlists/tech-jboss-wildfly.txt ]] && cat -- "$ATL4SAPP_HOME/wordlists/tech-jboss-wildfly.txt"
+    [[ -n $d && -d $d ]] || return 0
+    if [[ $sig == *wordpress* || $sig == *wp-content* ]]; then
+        for f in wp-content.txt wp-plugins.fuzz.txt wordpress.fuzz.txt wordpress-random.txt; do
+            [[ -r "$d/$f" ]] && cat -- "$d/$f"
+        done
+    fi
+    if [[ $sig == *php* ]]; then
+        for f in php_files_only.txt Filenames_PHP_All.wordlist Filenames_PHP_Extra.wordlist Backup-wp-config.php-WordList.txt; do
+            [[ -r "$d/$f" ]] && cat -- "$d/$f"
+        done
+    fi
+    if [[ $sig == *"asp.net"* || $sig == *aspx* || $sig == *"microsoft-iis"* || $sig == *" iis"* ]]; then
+        for f in aspx.txt asp_files_only.txt dll_files.txt; do
+            [[ -r "$d/$f" ]] && cat -- "$d/$f"
+        done
+    fi
+    if [[ $sig == *jsp* || $sig == *tomcat* || $sig == *jboss* || $sig == *wildfly* ]]; then
+        [[ -r "$d/jsp.txt" ]] && cat -- "$d/jsp.txt"
+    fi
+    if [[ $sig == *phpmyadmin* ]]; then
+        for f in phpmyadmin.txt phpmyadmin-locations.txt; do
+            [[ -r "$d/$f" ]] && cat -- "$d/$f"
+        done
+    fi
+    return 0
+}
+
+# Wordlists "universais" do usuário (pequenas, sempre úteis p/ descoberta de conteúdo: admin, api,
+# backup, config, cgi, logs...) — somam ao conjunto bulk sempre que existirem em CONTENT_WORDLIST_DIR.
+# Ficam de fora de propósito: listas de senha/credencial (rockyou.txt, passwords/), payloads de
+# exploração (SQL.txt, LFI-WordList-Linux, All_attack.txt) e listas de subdomínio (essas servem ao
+# ATL4SDNS, não a descoberta de conteúdo de app) — nada disso é "descoberta de URL/conteúdo".
+_CONTENT_WORDLIST_DIR_BULK_FILES=(
+    admin.txt api.txt api_seen_in_wild.txt backup_files_only.txt backup_files_with_path.txt
+    cgi-bin.txt cgi-files.txt config.txt env.txt fuzz.txt log_files_only.txt log.txt
+    phpmyadmin.txt phpmyadmin-locations.txt webconfig.txt yaml.txt words_and_files_top5000.txt
+    short-wordlist.txt wordlist.dict
+)
+_user_wordlist_dir_bulk() {
+    [[ -n ${CONTENT_WORDLIST_DIR:-} && -d $CONTENT_WORDLIST_DIR ]] || return 0
+    local f
+    for f in "${_CONTENT_WORDLIST_DIR_BULK_FILES[@]}"; do
+        [[ -r "$CONTENT_WORDLIST_DIR/$f" ]] && cat -- "$CONTENT_WORDLIST_DIR/$f"
+    done
+    return 0
+}
+
+# Wordlist PT-BR extra do usuário (ex.: pt-wordlist.txt) — entra no conjunto PRIORITÁRIO (nunca cortado
+# pelo teto), junto com a nossa content-pt-br.txt.
+_user_wordlist_dir_priority() {
+    [[ -n ${CONTENT_WORDLIST_DIR:-} && -r "$CONTENT_WORDLIST_DIR/pt-wordlist.txt" ]] && cat -- "$CONTENT_WORDLIST_DIR/pt-wordlist.txt"
     return 0
 }
 
 probe_content_wordlist() {
     (( DO_DISCOVER )) && (( PROBE_CONTENT )) && (( APP_ALIVE )) || return 0
-    local merged="$TMP_APP/content-wordlist.txt" base="$TMP_APP/content-wordlist-base.txt" seclist=""
+    # CONTENT_WORDLIST_MAX=0 continua significando "sem sondagem de wordlist" (perfil light).
+    if (( CONTENT_WORDLIST_MAX <= 0 )); then
+        : >"$RAW_DIR/content-wordlist.txt"
+        return 0
+    fi
+    local priority="$TMP_APP/content-wordlist-priority.txt" base="$TMP_APP/content-wordlist-base.txt" \
+          bulk="$TMP_APP/content-wordlist-bulk.txt" extra="$TMP_APP/content-wordlist-bulk-extra.txt" \
+          merged="$TMP_APP/content-wordlist.txt" seclist=""
+    # 1) Conjunto prioritário: nossas wordlists (PT-BR + técnicas por fingerprint + PT-BR extra do
+    #    usuário, se houver), nunca cortadas pelo teto.
     { [[ -r $CONTENT_WORDLIST ]] && cat -- "$CONTENT_WORDLIST"
       _tech_wordlists_for_app
-    } 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' | sortu >"$base"
+      _user_wordlist_dir_priority
+    } 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' | awk '!seen[$0]++' >"$base"
     if (( EXT_PERMUTE )) && [[ -s $base ]]; then
         local ext IFS=','; local -a exts=($EXT_PERMUTE_LIST); unset IFS
         { cat -- "$base"
@@ -143,17 +210,43 @@ probe_content_wordlist() {
               [[ $w == *.* ]] && continue
               for ext in "${exts[@]}"; do printf '%s.%s\n' "$w" "$ext"; done
           done <"$base"
-        } | sortu >"$merged"
+        } | awk '!seen[$0]++' >"$priority"
     else
-        cp -- "$base" "$merged"
+        cp -- "$base" "$priority"
+    fi
+    # 2) Conjunto genérico (bulk): wordlist externa explícita (--wordlist) ou, por padrão, a maior
+    #    disponível do SecLists (big.txt primeiro — ver _seclists_content_wordlist), MAIS as listas
+    #    universais da pasta própria do usuário (CONTENT_WORDLIST_DIR), se configurada. Tudo soma ao
+    #    conjunto prioritário; nada o substitui.
+    # As listas curadas pequenas (universais do usuário) entram primeiro no bulk — assim, se o teto
+    # for apertado, é o excedente da lista genérica gigante (SecLists/extra) que fica de fora, nunca
+    # as nossas.
+    : >"$bulk"
+    if [[ -n ${CONTENT_WORDLIST_DIR:-} && -d $CONTENT_WORDLIST_DIR ]]; then
+        _user_wordlist_dir_bulk 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' >>"$bulk"
     fi
     if [[ -n $CONTENT_WORDLIST_EXTRA && -r $CONTENT_WORDLIST_EXTRA ]]; then
-        { cat -- "$merged"; cat -- "$CONTENT_WORDLIST_EXTRA"; } 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' | sortu -o "$merged"
+        grep -Eav '^[[:space:]]*(#|$)' -- "$CONTENT_WORDLIST_EXTRA" 2>/dev/null >>"$bulk"
     elif (( CONTENT_WORDLIST_AUTO )) && seclist=$(_seclists_content_wordlist); then
-        { cat -- "$merged"; cat -- "$seclist"; } 2>/dev/null | grep -Eav '^[[:space:]]*(#|$)' | sortu -o "$merged"
+        grep -Eav '^[[:space:]]*(#|$)' -- "$seclist" 2>/dev/null >>"$bulk"
         log_info "wordlist: somando $(basename "$seclist") (SecLists) — $(count_lines "$seclist") palavras"
     fi
-    head -n "$CONTENT_WORDLIST_MAX" "$merged" | sortu -o "$merged"
+    [[ -s $bulk ]] && awk '!seen[$0]++' "$bulk" >"$bulk.u" && mv -- "$bulk.u" "$bulk"
+    # 3) Mescla: prioridade inteira + o que sobrar do teto preenchido com entradas do bulk que a
+    #    prioridade ainda não tem (sem recorte alfabético arbitrário no meio das nossas palavras).
+    if [[ -s $bulk ]]; then
+        local prio_n budget
+        prio_n=$(count_lines "$priority")
+        budget=$(( CONTENT_WORDLIST_MAX > prio_n ? CONTENT_WORDLIST_MAX - prio_n : 0 ))
+        if (( budget > 0 )); then
+            grep -Fxv -f "$priority" -- "$bulk" 2>/dev/null | head -n "$budget" >"$extra"
+            cat -- "$priority" "$extra" >"$merged"
+        else
+            cp -- "$priority" "$merged"
+        fi
+    else
+        cp -- "$priority" "$merged"
+    fi
     [[ -s $merged ]] || { : >"$RAW_DIR/content-wordlist.txt"; return 0; }
     probe_paths_strict "$merged" wordlist "$RAW_DIR/content-wordlist.txt" "$PROC_DIR/content-wordlist-status.txt"
 }

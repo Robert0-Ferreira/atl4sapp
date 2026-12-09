@@ -177,6 +177,8 @@ MAPA DO SITE (apps/<app>/sitemap/index.html — pastas, organograma e lista; edi
       --no-jsmine           não baixa/analisa os arquivos JS (endpoints, hosts, sourcemaps, segredos)
       --wordlist ARQUIVO    wordlist extra (ex.: SecLists) para somar à wordlist PT-BR de descoberta de conteúdo
       --no-wordlist         desliga a sondagem com wordlist (conhecidos + PT-BR + extra)
+      (config CONTENT_WORDLIST_DIR=~/pasta — ~/.atl4sapp/atl4sapp.conf: soma automática de wordlists próprias
+       por nome de arquivo — universais, pt-wordlist.txt, e por tecnologia detectada; ver CHANGELOG v1.12.0)
       --no-triage           não pula rastreadores ativos em hosts só 403/404/5xx
       --no-sitemap          não gera o mapa           --sitemap-interval SEG  atualização ao vivo (padrão 5)
       sitemap --add URL [--note TXT] | --remove URL | --remove-tree PREFIXO   edita pela linha de comando

@@ -1,4 +1,4 @@
-# ATL4SAPP v1.11.0 — Atlas Application Discovery
+# ATL4SAPP v1.12.0 — Atlas Application Discovery
 
 Módulo 2 da suíte ATL4S (após ATL4SDNS). **Descobrir. Classificar. Organizar. Documentar.**
 Não faz varredura de vulnerabilidades (reservada ao futuro ATL4SVULN); apenas gera saídas estruturadas para ele.
@@ -40,8 +40,11 @@ atl4sdns normal && atl4sapp --profile normal      # ou: atl4sdns normal --then-a
 ```
 O ATL4SAPP lê `all-alive.txt` (gerado pelo ATL4SDNS) e respeita `inputs/exclude.txt`.
 
+## v1.12.0 — wordlists próprias do usuário (`CONTENT_WORDLIST_DIR`)
+Agora dá pra apontar uma pasta própria de wordlists (`CONTENT_WORDLIST_DIR=~/hacking/wordlists` em `~/.atl4sapp/atl4sapp.conf`) e o ATL4SAPP soma automaticamente, por nome de arquivo, as universais (admin/api/backup/config/...) e as específicas por tecnologia detectada (WordPress, PHP, ASP.NET, JSP). Elas **somam** à wordlist PT-BR embutida e ao SecLists auto-detectado — nunca o substituem — e nunca são cortadas pelo teto por causa do corte alfabético da lista genérica grande. Veja o [Changelog](CHANGELOG.md).
+
 ## v1.11.0 — descoberta mais funda
-katana com navegador headless (JS dinâmico/XHR) e wordlist de conteúdo bem maior (+ SecLists automático + permutação de extensão + wordlists de ORDS/APEX e JBoss/WildFly) nos perfis `aggressive`/`deep`. Veja o [Changelog](CHANGELOG.md).
+katana com navegador headless (JS dinâmico/XHR) e wordlist de conteúdo bem maior (+ SecLists automático, com `big.txt` como prioridade, + permutação de extensão + wordlists de ORDS/APEX e JBoss/WildFly) nos perfis `aggressive`/`deep`.
 
 ## v1.10.1 — correção crítica
 Desde a v1.8, o filtro de falsos positivos de `known-paths`/`wordlist` **não filtrava nada** (bug de comparação por campo errado do httpx): todo caminho testado aparecia como "confirmado", mesmo os inexistentes. Corrigido — veja o [Changelog](CHANGELOG.md). **Rode de novo** qualquer alvo testado entre a v1.8 e a v1.10.
