@@ -52,14 +52,19 @@ jx_whatweb() { jq -r '# F:whatweb
     | [(.target // "-"), (((.plugins // {}) | keys) | join(";"))] | @tsv' "$1" 2>/dev/null; }
 # caminhos conhecidos: só entra o que NÃO é o comportamento "catch-all" do host
 # (mesmo status e mesmo hash/tamanho de um caminho aleatório; redirects genéricos http->https ou "tudo redireciona")
+# A junção é pelo HOST (scheme+authority extraído de .url), nunca por .input: o httpx grava em
+# .input o alvo original, e dependendo da versão isso pode já incluir o -path usado (o aleatório na
+# baseline, o da wordlist nos hits) — nesse caso as duas chamadas NUNCA compartilham o mesmo .input e
+# o baseline vira sempre null, fazendo todo caminho (até os inexistentes) parecer "confirmado".
 _JX_KNOWN='# F:known
     def nl: (. // "") | ascii_downcase | sub("^https?://"; "") | sub("/+$"; "");
     def redir: . >= 300 and . < 400;
     def auth: nl | split("/")[0];
+    def host_key: (.url | nl | split("/")[0]);
     def sizediff($x; $y): if $x == 0 or $y == 0 then true else (($x - $y) | fabs) > (0.05 * ([$x, $y] | max)) end;
-    ($b | map({key: .input, value: .}) | from_entries) as $bl
+    ($b | map({key: host_key, value: .}) | from_entries) as $bl
     | select(.status_code != null)
-    | ($bl[.input] // null) as $z
+    | ($bl[host_key] // null) as $z
     | select(
         if (.status_code | redir) then
             ((.location | nl) != (.url | nl)) and (($z == null) or (($z.status_code | redir) | not) or ((.location | auth) != ($z.location | auth)))
