@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.9.0 — mineração de JavaScript
+- **Nova etapa `jsmine`** (`JS_MINE=1`, `--no-jsmine`): baixa os `.js` em escopo (até `JS_MINE_MAX`=40 arquivos, 3 MB cada, somente GET) e extrai: **endpoints/rotas** (`/api/...`, `/rest/...`, strings de rota), **hosts externos** referenciados, **sourcemaps** (`sourceMappingURL`) e **possíveis segredos** (chaves AWS/Google, JWT, tokens Slack/GitHub, chave privada, `apiKey/secret/password` fixos) — **sempre mascarados**.
+- Endpoints extraídos só entram no mapa se **confirmados** por GET e diferentes do comportamento catch-all do host (mesmo filtro dos caminhos conhecidos). Máx. `JS_MINE_PROBE_MAX`=300 sondagens.
+- Saídas: `processed/js-endpoints.txt` (por frequência), `js-hosts.txt`, `js-sourcemaps.txt`, `js-secrets.tsv`, `js-endpoints-status.txt`; cópias dos JS em `jsmine/files/` (evidência). JS históricos (gau/wayback) entram pois já fazem parte de `js.txt`.
+- `probe_known_paths` refatorado em `probe_paths_strict` (reuso).
+
 ## v1.8.0 — resultados confiáveis: sem falsos positivos e com triagem de hosts
 - **Caminhos conhecidos sem falsos positivos**: `/swagger`, `/graphql`, `/api-docs`… só viram achado se forem diferentes do comportamento "catch-all" do host (status e hash/tamanho de um caminho aleatório). Redirects genéricos http→https, "tudo redireciona" e respostas 403/200 idênticas à do caminho aleatório são descartados. Antes, um host que redireciona tudo gerava dezenas de "APIs/Swagger/GraphQL" inexistentes (e classificava o app como "API").
 - **Triagem de hosts** (`TRIAGE=1`, `--no-triage`): se nenhum endpoint do app responde 2xx/3xx/401 (só 403/404/5xx), katana, hakrawler, xnlinkfinder e subjs são pulados (status `skipped-triage`), e as screenshots ficam só na raiz. Fontes passivas (gau/waybackurls) e caminhos conhecidos continuam. `summary.json` ganha `"triaged"`.

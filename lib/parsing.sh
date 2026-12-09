@@ -76,7 +76,7 @@ classify_urls() {
 source_stats() {
     local t=$TMP_APP f bt="$t/by-tool" files=()
     mkdir -p "$bt"
-    for f in katana gau waybackurls hakrawler xnlinkfinder subjs known-paths; do
+    for f in katana gau waybackurls hakrawler xnlinkfinder subjs known-paths jsmine; do
         [[ -s $RAW_DIR/$f.txt ]] || continue
         normalize_urls <"$RAW_DIR/$f.txt" | scope_filter "$ROOTS_FILE" | sortu >"$bt/$f.txt"
         files+=("$bt/$f.txt")

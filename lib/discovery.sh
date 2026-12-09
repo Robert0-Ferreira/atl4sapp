@@ -102,10 +102,16 @@ build_page_list() {
 # Soft-404: respostas idênticas à de um caminho aleatório são descartadas.
 probe_known_paths() {
     (( DO_DISCOVER )) && (( PROBE_KNOWN )) && (( APP_ALIVE )) || return 0
+    probe_paths_strict "$ATL4SAPP_HOME/wordlists/known-paths.txt" known "$RAW_DIR/known-paths.txt" "$PROC_DIR/known-paths-status.txt"
+}
+
+# probe_paths_strict <lista-de-caminhos> <rotulo> <saida-urls> <saida-status>
+# (usada pelos caminhos conhecidos e pelos endpoints extraídos de JS; filtra comportamento catch-all)
+probe_paths_strict() {
     if [[ -z ${TOOL_BIN[httpx]:-} ]] || ! have jq; then return 0; fi
-    local wl="$ATL4SAPP_HOME/wordlists/known-paths.txt" live="$PROC_DIR/live-urls.txt"
-    [[ -r $wl && -s $live ]] || return 0
-    local base="$TMP_APP/known-baseline.jsonl" hits="$TMP_APP/known-hits.jsonl" rnd live_str
+    local wl=$1 tag=$2 outu=$3 outs=$4 live="$PROC_DIR/live-urls.txt"
+    [[ -r $wl && -s $wl && -s $live ]] || return 0
+    local base="$TMP_APP/$tag-baseline.jsonl" hits="$TMP_APP/$tag-hits.jsonl" rnd live_str
     rnd="/atl4s-$(rand_hex 6)"
     live_str=$(<"$live")
     local -a HX=(); httpx_common_args
@@ -117,12 +123,12 @@ probe_known_paths() {
         case $x in -fhr) continue ;; -maxr) skip=1; continue ;; esac
         nofollow+=("$x")
     done
-    run_tool known-baseline "$base" "$live_str" -- "${nofollow[@]}" -path "$rnd" -hash sha256 -sc -cl -location
-    run_tool known-paths "$hits" "$live_str" -- "${nofollow[@]}" -path "$wl" -hash sha256 -sc -cl -ct -title -location -mc 200,204,301,302,307,308,401,403
-    [[ -s $hits ]] || { : >"$RAW_DIR/known-paths.txt"; return 0; }
-    jx_known_urls "$base" "$hits" | normalize_urls | sortu >"$RAW_DIR/known-paths.txt"
-    jx_known_status "$base" "$hits" | sortu >"$PROC_DIR/known-paths-status.txt"
-    log_ok "caminhos conhecidos: $(count_lines "$RAW_DIR/known-paths.txt") confirmados (soft-404 filtrado)"
+    run_tool "$tag-baseline" "$base" "$live_str" -- "${nofollow[@]}" -path "$rnd" -hash sha256 -sc -cl -location
+    run_tool "$tag-paths" "$hits" "$live_str" -- "${nofollow[@]}" -path "$wl" -hash sha256 -sc -cl -ct -title -location -mc 200,204,301,302,307,308,401,403
+    [[ -s $hits ]] || { : >"$outu"; return 0; }
+    jx_known_urls "$base" "$hits" | normalize_urls | sortu >"$outu"
+    jx_known_status "$base" "$hits" | sortu >"$outs"
+    log_ok "caminhos ($tag): $(count_lines "$outu") confirmados (soft-404/catch-all filtrado)"
 }
 
 discovery_stage2() {

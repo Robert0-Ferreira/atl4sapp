@@ -71,6 +71,9 @@ process_app() {   # <host> <base_url|""> <port|""> <round>
     # 4) parsing
     if (( DO_PARSE )); then
         log_progress "[4/6] normalização e classificação"; parse_results; STAGES_RUN+=",parse"
+        if (( DO_DISCOVER )) && (( JS_MINE )) && [[ -s $PROC_DIR/js.txt ]]; then
+            js_mine; [[ -s $RAW_DIR/jsmine.txt ]] && parse_results; STAGES_RUN+=",jsmine"
+        fi
     fi
     if (( DO_ASSETS || DO_PARSE )); then assets_collect; fi
 
