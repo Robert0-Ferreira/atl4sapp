@@ -7,7 +7,7 @@
 [[ -n "${_ATL4SAPP_HELPERS_LOADED:-}" ]] && return 0
 _ATL4SAPP_HELPERS_LOADED=1
 
-ATL4SAPP_VERSION="1.7.1"
+ATL4SAPP_VERSION="1.8.0"
 
 declare -ga _CHILD_PIDS=()
 declare -ga _STAGE_PIDS=()
@@ -252,6 +252,7 @@ tool_ready() {
 tool_ready_active() {
     if ! tool_ready "$1"; then return 1; fi
     if (( ! APP_ALIVE )); then tool_status "$1" skipped-no-http 0 0; return 1; fi
+    if (( ${APP_TRIAGED:-0} )); then case $1 in katana|hakrawler|xnlinkfinder|subjs|whatweb) tool_status "$1" skipped-triage 0 0; return 1 ;; esac; fi
     return 0
 }
 

@@ -174,6 +174,7 @@ MODOS
       --no-banner --no-color  (--animation: revelação do banner linha a linha)
 
 MAPA DO SITE (apps/<app>/sitemap/index.html — pastas, organograma e lista; editável)
+      --no-triage           não pula rastreadores ativos em hosts só 403/404/5xx
       --no-sitemap          não gera o mapa           --sitemap-interval SEG  atualização ao vivo (padrão 5)
       sitemap --add URL [--note TXT] | --remove URL | --remove-tree PREFIXO   edita pela linha de comando
       sitemap --import-urls LISTA.txt [--keep-dead]   lê uma lista de URLs, valida (HTTP/HTTPS) e distribui pelos apps existentes

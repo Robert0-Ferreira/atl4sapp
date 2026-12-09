@@ -50,12 +50,22 @@ jx_favicons() { jq -r '# F:favicons
 jx_whatweb() { jq -r '# F:whatweb
     (if type == "array" then .[] else . end) | select(type == "object")
     | [(.target // "-"), (((.plugins // {}) | keys) | join(";"))] | @tsv' "$1" 2>/dev/null; }
-jx_known_urls() { jq -r --slurpfile b "$1" '# F:known_urls
-    ($b | map({key: .input, value: (.hash.body_sha256 // "")}) | from_entries) as $bl
+# caminhos conhecidos: só entra o que NÃO é o comportamento "catch-all" do host
+# (mesmo status e mesmo hash/tamanho de um caminho aleatório; redirects genéricos http->https ou "tudo redireciona")
+_JX_KNOWN='# F:known
+    def nl: (. // "") | ascii_downcase | sub("^https?://"; "") | sub("/+$"; "");
+    def redir: . >= 300 and . < 400;
+    def auth: nl | split("/")[0];
+    def sizediff($x; $y): if $x == 0 or $y == 0 then true else (($x - $y) | fabs) > (0.05 * ([$x, $y] | max)) end;
+    ($b | map({key: .input, value: .}) | from_entries) as $bl
     | select(.status_code != null)
-    | select((.hash.body_sha256 // "x") != ($bl[.input] // "none")) | .url' "$2" 2>/dev/null; }
-jx_known_status() { jq -r --slurpfile b "$1" '# F:known_status
-    ($b | map({key: .input, value: (.hash.body_sha256 // "")}) | from_entries) as $bl
-    | select(.status_code != null)
-    | select((.hash.body_sha256 // "x") != ($bl[.input] // "none"))
-    | "\(.status_code)\t\(.content_type // "-")\t\(.url)"' "$2" 2>/dev/null; }
+    | ($bl[.input] // null) as $z
+    | select(
+        if (.status_code | redir) then
+            ((.location | nl) != (.url | nl)) and (($z == null) or (($z.status_code | redir) | not) or ((.location | auth) != ($z.location | auth)))
+        else
+            ($z == null) or (.status_code != $z.status_code)
+            or (((.hash.body_sha256 // "x") != ($z.hash.body_sha256 // "none")) and sizediff((.content_length // 0); ($z.content_length // 0)))
+        end)'
+jx_known_urls() { jq -r --slurpfile b "$1" "$_JX_KNOWN | .url" "$2" 2>/dev/null; }
+jx_known_status() { jq -r --slurpfile b "$1" "$_JX_KNOWN | \"\(.status_code)\t\(.content_type // \"-\")\t\(.url)\"" "$2" 2>/dev/null; }

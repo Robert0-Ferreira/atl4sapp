@@ -45,6 +45,17 @@ httpx_common_args() {
 }
 
 # probe_app <entrada> : define APP_ALIVE e escreve processed/live-urls.txt
+# triagem: se nenhum endpoint responde 2xx/3xx/401 (só 403/404/5xx), não vale rastrear ativamente
+triage_app() {
+    APP_TRIAGED=0
+    (( TRIAGE )) && (( APP_ALIVE )) && [[ -s $RAW_DIR/httpx.jsonl ]] && have jq || return 0
+    local good; good=$(jq -r 'select(.status_code != null) | .status_code' "$RAW_DIR/httpx.jsonl" 2>/dev/null | awk '($1 >= 200 && $1 < 400) || $1 == 401 { c++ } END { print c + 0 }')
+    if [[ $good == 0 ]]; then
+        APP_TRIAGED=1
+        log_info "triagem: nenhum endpoint com 2xx/3xx/401 (só 403/404/5xx) — rastreadores ativos (katana, hakrawler, xnlinkfinder, subjs) ignorados; fontes passivas e caminhos conhecidos continuam (--no-triage desativa)"
+    fi
+}
+
 probe_app() {
     local input=$1 jl="$RAW_DIR/httpx.jsonl" live="$PROC_DIR/live-urls.txt"
     : >"$live"; : >"$RAW_DIR/redirects.txt"

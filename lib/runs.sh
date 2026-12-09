@@ -83,7 +83,7 @@ write_summary() {
             "$([[ -n ${PREV_RUN:-} ]] && json_str "$PREV_RUN" || printf null)"
         printf ' "profile":%s,"status":%s,"started":%s,"finished":%s,"duration_seconds":%s,\n' "$(json_str "$PROFILE")" "$(json_str "$status")" \
             "$(json_str "$APP_STARTED")" "$(json_str "$(iso_now)")" "${dur:-0}"
-        printf ' "http_alive":%s,"expansion_round":%s,\n' "$([[ ${APP_ALIVE:-0} == 1 ]] && echo true || echo false)" "${APP_ROUND:-0}"
+        printf ' "http_alive":%s,"triaged":%s,"expansion_round":%s,\n' "$([[ ${APP_ALIVE:-0} == 1 ]] && echo true || echo false)" "$([[ ${APP_TRIAGED:-0} == 1 ]] && echo true || echo false)" "${APP_ROUND:-0}"
         printf ' "scope":{"roots":%s,"organization_root":%s,"parent_domain":%s,"expand_scope":%s,"max_redirects":%s},\n' \
             "$(awk -F"\t" '{t=$1; k=(t=="A"?"allow-suffix":t=="E"?"allow-host":t=="R"?"allow-regex":t=="a"?"deny-suffix":t=="e"?"deny-host":t=="r"?"deny-regex":"org-root"); print k ":" $2}' "$ROOTS_FILE" >"$TMP_APP/roots.txt"; json_lines_array "$TMP_APP/roots.txt")" "$(json_str "$ORG_ROOT")" "$(json_str "${PARENT_MODE:-off}")" "$(json_str "$EXPAND_SCOPE")" "${REDIRECTS:-0}"
         printf ' "counts":{"urls":%s,"urls_all":%s,"paths":%s,"params":%s,"js":%s,"api":%s,"graphql":%s,"swagger":%s,"files":%s},\n' \

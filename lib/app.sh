@@ -38,7 +38,7 @@ process_app() {   # <host> <base_url|""> <port|""> <round>
     local host=$1 given_base=$2 port=$3 round=$4 app_id=$1
     [[ -n $port ]] && app_id="${host}_${port}"
     T0=$SECONDS
-    APP_HOST=$host; APP_PORT=$port; APP_ID=$app_id; APP_ROUND=$round; APP_ALIVE=0
+    APP_HOST=$host; APP_PORT=$port; APP_ID=$app_id; APP_ROUND=$round; APP_ALIVE=0; APP_TRIAGED=0
     APP_STARTED=$(iso_now); APP_STATUS=ok; PREV_RUN=""
     (( APPS_PARALLEL > 1 )) && APP_TAG="[$app_id]"
     TMP_APP="$TMP_ROOT/app-$app_id"
@@ -55,6 +55,7 @@ process_app() {   # <host> <base_url|""> <port|""> <round>
     log_progress "[1/6] probe HTTP e tecnologias"
     probe_app "${given_base:-$host${port:+:$port}}"
     if (( DO_TECH )); then tech_report; STAGES_RUN+=",technologies"; (( ENABLE_WHATWEB )) && whatweb_run; fi
+    triage_app
     if (( ! APP_ALIVE )); then APP_STATUS=partial; log_warn "sem resposta HTTP — somente fontes passivas serão usadas"; fi
 
     # 2-3) descoberta

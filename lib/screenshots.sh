@@ -14,8 +14,8 @@ take_screenshots() {
     local list="$SHOT_DIR/targets.txt" cmd_out="$LOGS_DIR/gowitness.out"
     {
         cat "$PROC_DIR/live-urls.txt" 2>/dev/null
-        head -n 10 "$PROC_DIR/swagger.txt" 2>/dev/null
-        head -n 10 "$PROC_DIR/graphql.txt" 2>/dev/null
+        (( ${APP_TRIAGED:-0} )) || head -n 10 "$PROC_DIR/swagger.txt" 2>/dev/null
+        (( ${APP_TRIAGED:-0} )) || head -n 10 "$PROC_DIR/graphql.txt" 2>/dev/null
     } | sortu | head -n "$SCREENSHOT_MAX" >"$list"
     [[ -s $list ]] || { screenshots_index; return 0; }
 

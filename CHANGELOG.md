@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.8.0 — resultados confiáveis: sem falsos positivos e com triagem de hosts
+- **Caminhos conhecidos sem falsos positivos**: `/swagger`, `/graphql`, `/api-docs`… só viram achado se forem diferentes do comportamento "catch-all" do host (status e hash/tamanho de um caminho aleatório). Redirects genéricos http→https, "tudo redireciona" e respostas 403/200 idênticas à do caminho aleatório são descartados. Antes, um host que redireciona tudo gerava dezenas de "APIs/Swagger/GraphQL" inexistentes (e classificava o app como "API").
+- **Triagem de hosts** (`TRIAGE=1`, `--no-triage`): se nenhum endpoint do app responde 2xx/3xx/401 (só 403/404/5xx), katana, hakrawler, xnlinkfinder e subjs são pulados (status `skipped-triage`), e as screenshots ficam só na raiz. Fontes passivas (gau/waybackurls) e caminhos conhecidos continuam. `summary.json` ganha `"triaged"`.
+
 ## v1.7.1 — correção do katana e das screenshots
 - **katana falhava em todos os apps (rc=2)**: os perfis passavam `-kf robotstxt,sitemapxml`, e o katana v1.8 só aceita **um** valor em `-kf` (`robotstxt`, `sitemapxml` ou `all`). Perfis normal/aggressive agora usam `-kf all` (profundidade ≥ 3); o light não usa `-kf`.
 - Se o katana recusar os argumentos extras do perfil/CLI, ele é **repetido automaticamente só com o básico**; o status deixa de ficar `partial` por isso.

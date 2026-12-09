@@ -117,8 +117,8 @@ probe_known_paths() {
         case $x in -fhr) continue ;; -maxr) skip=1; continue ;; esac
         nofollow+=("$x")
     done
-    run_tool known-baseline "$base" "$live_str" -- "${nofollow[@]}" -path "$rnd" -hash sha256 -sc
-    run_tool known-paths "$hits" "$live_str" -- "${nofollow[@]}" -path "$wl" -hash sha256 -sc -cl -ct -title -mc 200,204,301,302,307,308,401,403
+    run_tool known-baseline "$base" "$live_str" -- "${nofollow[@]}" -path "$rnd" -hash sha256 -sc -cl -location
+    run_tool known-paths "$hits" "$live_str" -- "${nofollow[@]}" -path "$wl" -hash sha256 -sc -cl -ct -title -location -mc 200,204,301,302,307,308,401,403
     [[ -s $hits ]] || { : >"$RAW_DIR/known-paths.txt"; return 0; }
     jx_known_urls "$base" "$hits" | normalize_urls | sortu >"$RAW_DIR/known-paths.txt"
     jx_known_status "$base" "$hits" | sortu >"$PROC_DIR/known-paths-status.txt"
