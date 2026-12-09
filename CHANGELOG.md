@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.6.0 — HTTP e HTTPS testados separadamente + informações da página no mapa
+- **HTTP e HTTPS sempre sondados** (`PROBE_BOTH_SCHEMES=1`, padrão): o httpx roda com `-nf` e o fallback curl testa os dois esquemas, mesmo quando o alvo veio com `http://` ou `https://`. Resolve o caso em que o HTTPS leva a um site diferente do HTTP. `live-urls.txt` passa a ter os dois, então o crawling cobre ambos.
+- **Mapa do site (HTML)**: HTTP e HTTPS da mesma URL agora ficam no mesmo nó, com selos por esquema (`HTTPS 200`, `HTTP 301 → https`, `—` quando não visto). Detecta e destaca **divergências** (um esquema responde e o outro não, redirecionamento para outro host, títulos ou tamanhos muito diferentes) com `⚠`.
+- **Informações da página**: título, servidor, tecnologias, tamanho, content-type, redirecionamento, tempo, IP e CDN (do httpx do pipeline; `--verify` usa httpx `-nfs` ou curl). Painel de detalhes, **screenshots do GoWitness no painel** (📷), Lista em tabela, novos filtros (HTTP+HTTPS, Só HTTPS, Só HTTP, Divergentes, Inacessíveis, Sem validar, Com screenshot), cartões-resumo, busca também por título/tecnologia e **exportação CSV**.
+- `--verify*`/botões “Validar” testam também o esquema oposto (`SITEMAP_CHECK_BOTH=1`).
+
 ## v1.5.0 — projeto compartilhado com o ATL4SDNS
 - **Mesmo projeto, em sequência**: o ATL4SAPP lê o `all-alive.txt` que o ATL4SDNS grava na raiz do projeto (ou `inputs/all-alive.txt`) e os dois usam as mesmas pastas (`inputs/`, `config/`, `history/`, `reports/`). Atalho: `atl4sdns --then-app` roda o DNS e em seguida o ATL4SAPP.
 - **`inputs/exclude.txt` respeitado**: `host.exato.com` e `*.dominio.com` (mesma sintaxe do ATL4SDNS) viram regras de exclusão — hosts excluídos saem da lista de alvos e das URLs do mapa/relatórios.

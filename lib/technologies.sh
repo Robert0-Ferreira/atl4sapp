@@ -36,6 +36,7 @@ classify_tech() {
 # httpx_common_args -> preenche HX[] (flags comuns do httpx)
 httpx_common_args() {
     HX=("${TOOL_BIN[httpx]}" -silent -nc -json -t "$THREADS" -timeout 12 -retries 1)
+    (( PROBE_BOTH_SCHEMES )) && HX+=(-nf)      # HTTP e HTTPS listados separadamente (sem fallback)
     (( RATE_LIMIT > 0 )) && HX+=(-rl "$RATE_LIMIT")
     (( REDIRECTS > 0 )) && HX+=(-fhr -maxr "$REDIRECTS")
     local h
@@ -48,7 +49,8 @@ probe_app() {
     local input=$1 jl="$RAW_DIR/httpx.jsonl" live="$PROC_DIR/live-urls.txt"
     : >"$live"; : >"$RAW_DIR/redirects.txt"
     APP_ALIVE=0
-    local -a extra=(-td -server -title -sc -cdn -ip -location)
+    local -a extra=(-td -server -title -sc -cdn -ip -location -cl -ct -rt)
+    (( PROBE_BOTH_SCHEMES )) && input=${input#*://}   # sem esquema: o httpx testa http:// e https://
     (( FAVICON )) && extra+=(-favicon)
     if (( DRY_RUN )); then
         if [[ $input == http* ]]; then printf '%s\n' "$input" >"$live"; else printf 'https://%s\n' "$input" >"$live"; fi
@@ -72,7 +74,8 @@ probe_app() {
             if [[ $input == http* ]]; then u=$input; else u="$scheme://$input"; fi
             code=$(curl -sk -m 10 -o /dev/null -w '%{http_code}' -- "$u/" 2>/dev/null)
             if [[ $code =~ ^[1-5][0-9][0-9]$ ]]; then printf '%s\n' "$u" | normalize_urls >>"$live"; fi
-            [[ $input == http* ]] && break
+            [[ $input == http* ]] && (( ! PROBE_BOTH_SCHEMES )) && break
+            [[ $input == http* ]] && { input=${input#*://}; }
         done
     fi
     [[ -s $live ]] && APP_ALIVE=1

@@ -135,8 +135,12 @@ sitemap_write_data() {   # <status> <edits.clean>
         printf '],"notes":['
         LC_ALL=C awk -F'\t' "$_SM_JE"' $1=="NOTE"{printf "%s[\"%s\",\"%s\"]", (n++?",":""), je($2), je($3)}' "$ec"
         printf ']},\n"checks":['
-        [[ -f $d/checks.tsv ]] && LC_ALL=C awk -F'\t' "$_SM_JE"' NF>=3 { printf "%s[\"%s\",%d,%d,\"%s\"]", (n++?",":""), je($1), $2+0, $3+0, je($4) }' "$d/checks.tsv"
-        printf ']};\n'
+        [[ -f $d/checks.tsv ]] && LC_ALL=C awk -F'\t' "$_SM_JE"' NF>=3 { printf "%s[\"%s\",%d,%d,\"%s\",\"%s\",\"%s\",\"%s\",%d,\"%s\",\"%s\",\"%s\",\"%s\",\"%s\"]", (n++?",":""), je($1), $2+0, $3+0, je($4), je($5), je($6), je($7), $8+0, je($9), je($10), je($11), je($12), je($13) }' "$d/checks.tsv"
+        printf '],"shots":{"base":%s,"files":[' "$(json_str "../runs/$RUN_NAME/screenshots/")"
+        local sd="${SHOT_DIR:-$APP_DIR/runs/$RUN_NAME/screenshots}"
+        [[ -d $sd ]] && find "$sd" -maxdepth 1 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) -printf '%f\n' 2>/dev/null | LC_ALL=C sort | head -n 2000 | \
+            LC_ALL=C awk "$_SM_JE"' { printf "%s\"%s\"", (NR>1?",":""), je($0) }'
+        printf ']}};\n'
     } >"$tmp" && mv -f -- "$tmp" "$d/sitemap-data.js"
     [[ -f $tmp ]] && rm -f -- "$tmp"
     return 0
@@ -149,8 +153,8 @@ sitemap_write_html() {
     script=${html#*'<script id="app">'}; script=${script%%'</script><!--APP-END-->'*}
     if have openssl; then hash=$(printf '%s' "$script" | openssl dgst -sha256 -binary 2>/dev/null | base64 -w0 2>/dev/null)
     elif have xxd && have base64; then hash=$(printf '%s' "$script" | sha256sum | cut -d' ' -f1 | xxd -r -p | base64 -w0); fi
-    if [[ -n $hash ]]; then csp="default-src 'none'; script-src 'sha256-$hash' 'self' file:; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
-    else csp="default-src 'none'; script-src 'unsafe-inline' 'self' file:; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"; fi
+    if [[ -n $hash ]]; then csp="default-src 'none'; script-src 'sha256-$hash' 'self' file:; style-src 'unsafe-inline'; connect-src 'self'; img-src data: 'self'; base-uri 'none'; form-action 'none'"
+    else csp="default-src 'none'; script-src 'unsafe-inline' 'self' file:; style-src 'unsafe-inline'; connect-src 'self'; img-src data: 'self'; base-uri 'none'; form-action 'none'"; fi
     printf '%s\n' "${html//__CSP__/$csp}" >"$d/.index.$$" && mv -f -- "$d/.index.$$" "$d/index.html"
 }
 
@@ -161,6 +165,7 @@ sitemap_build() {
     d=$(sitemap_dir); mkdir -p -- "$TMP_APP/sm"
     cur="$TMP_APP/sm/cur.tsv"; ec="$TMP_APP/sm/edits.clean"; fin="$TMP_APP/sm/final.txt"
     sitemap_collect "$raw" "$proc" "$cur" "$live"
+    sitemap_import_probe "$raw"
     sitemap_merge "$cur"
     sitemap_edits_clean "$ec"
     sitemap_write_data "$status" "$ec"
@@ -200,28 +205,75 @@ sitemap_apply_checks() {   # <final.txt>
     fi
 }
 
-# probe de URLs (stdin: uma URL por linha, já filtradas pelo escopo) -> upsert em checks.tsv
-sitemap_probe() {
-    local d cfg out n=0 u; d=$(sitemap_dir); cfg="$TMP_APP/sm/curl.cfg"; out="$TMP_APP/sm/probe.out"
-    have curl || { log_err "validação requer curl"; return 1; }
-    : >"$cfg"; : >"$out"
-    {
-        printf 'silent\nshow-error\ninsecure\nmax-time = %s\nconnect-timeout = 5\nparallel\nparallel-max = 8\n' "$SITEMAP_CHECK_TIMEOUT"
-        printf 'user-agent = "ATL4SAPP-sitemap-check"\nwrite-out = "%%{url_effective}\\t%%{http_code}\\t%%{redirect_url}\\n"\n'
-    } >"$cfg"
-    while IFS= read -r u; do
-        [[ $u =~ ^https?://[^[:space:][:cntrl:]\"\\]+$ ]] || { printf '%s\t000\t(url inválida)\n' "$u" >>"$out"; continue; }
-        printf 'url = "%s"\noutput = "/dev/null"\n' "$u" >>"$cfg"; n=$((n + 1))
-    done
-    (( n )) && curl -K "$cfg" >>"$out" 2>/dev/null
-    local tmp="$d/.checks.$$" now; now=$(date +%s)
-    [[ -f $d/checks.tsv ]] || : >"$d/checks.tsv"
-    LC_ALL=C awk -F'\t' -v now="$now" '
-        FILENAME == ARGV[1] { if ($1 != "") { rec[$1]=$2 "\t" $3 "\t" $4; } next }
-        { if ($1 !~ /^https?:\/\// || $2 !~ /^[0-9]+$/) next; note=$3; gsub(/[\t\r\n]/, " ", note); rec[$1]=($2+0) "\t" now "\t" substr(note, 1, 120) }
-        END { for (u in rec) print u "\t" rec[u] }' "$d/checks.tsv" "$out" | LC_ALL=C sort >"$tmp" && mv -f -- "$tmp" "$d/checks.tsv"
+# ---- coleta de informações das páginas ---------------------------------------------------
+# checks.tsv (uma linha por URL): url code ts note title server tech size ctype location rtime ip cdn
+_sm_clean() { local v=${1-}; v=${v//[$'\t\r\n']/ }; printf '%s' "${v:0:200}"; }
+
+# upsert: stdin = linhas no formato acima; a linha mais recente (ts) de cada URL vale
+sitemap_checks_upsert() {
+    local d tmp; d=$(sitemap_dir); tmp="$d/.checks.$$"; [[ -f $d/checks.tsv ]] || : >"$d/checks.tsv"
+    LC_ALL=C awk -F'\t' -v OFS='\t' '
+        FILENAME == ARGV[1] { if ($1 ~ /^https?:\/\//) { row[$1]=$0; ts[$1]=$3+0 } next }
+        $1 ~ /^https?:\/\// && $2 ~ /^[0-9]+$/ { if (!($1 in row) || ($3+0) >= ts[$1]) { row[$1]=$0; ts[$1]=$3+0 } }
+        END { for (u in row) print row[u] }' "$d/checks.tsv" - | LC_ALL=C sort >"$tmp" && mv -f -- "$tmp" "$d/checks.tsv"
     [[ -f $tmp ]] && rm -f -- "$tmp"
     return 0
+}
+
+# importa o que o httpx do pipeline já coletou (HTTP e HTTPS separados) para o mapa
+sitemap_import_probe() {   # <rawdir>
+    local jl="$1/httpx.jsonl" ts
+    [[ -s $jl ]] && have jq || return 0
+    ts=$(stat -c %Y -- "$jl" 2>/dev/null || date +%s)
+    jx_pages_tsv "$jl" | LC_ALL=C awk -F'\t' -v OFS='\t' -v ts="$ts" '{ print $1, $2, ts, "httpx", $3, $4, $5, $6, $7, $8, $9, $10, $11 }' | \
+        LC_ALL=C awk -F'\t' -v OFS='\t' '{ u=$1; if (u ~ /^https?:\/\/[^\/?#]+$/) u=u "/"; $1=u; print }' | sitemap_checks_upsert
+}
+
+# probe de URLs (stdin: uma URL por linha, já filtradas pelo escopo) -> upsert em checks.tsv
+# com httpx (título, tecnologias, tamanho…) quando disponível; senão curl
+sitemap_probe() {
+    local d sel out now n; d=$(sitemap_dir); sel="$TMP_APP/sm/probe.in"; out="$TMP_APP/sm/probe.rows"; now=$(date +%s)
+    cat >"$sel"; n=$(count_lines "$sel"); : >"$out"
+    (( n )) || return 0
+    if [[ -n ${TOOL_BIN[httpx]:-} ]] && have jq; then sitemap_probe_httpx "$sel" "$out" "$now"
+    elif have curl; then sitemap_probe_curl "$sel" "$out" "$now"
+    else log_err "validação requer httpx ou curl"; return 1; fi
+    sitemap_checks_upsert <"$out"
+}
+
+sitemap_probe_httpx() {   # <sel> <out> <now>
+    local sel=$1 out=$2 now=$3 raw="$TMP_APP/sm/probe.jsonl"
+    timeout $(( SITEMAP_CHECK_TIMEOUT * ( $(count_lines "$sel") / 20 + 2 ) + 60 )) \
+        "${TOOL_BIN[httpx]}" -silent -nc -json -duc -nfs -l "$sel" -t 25 -timeout "$SITEMAP_CHECK_TIMEOUT" -retries 1 \
+        -sc -title -td -server -cl -ct -rt -ip -cdn -location >"$raw" 2>/dev/null
+    jx_pages_tsv "$raw" | LC_ALL=C awk -F'\t' -v OFS='\t' -v ts="$now" '{ u=$1; if (u ~ /^https?:\/\/[^\/?#]+$/) u=u "/"; print u, $2, ts, "httpx", $3, $4, $5, $6, $7, $8, $9, $10, $11 }' >"$out"
+    # URLs sem resposta -> código 0
+    LC_ALL=C awk -F'\t' -v OFS='\t' -v ts="$now" 'FILENAME == ARGV[1] { got[$1]=1; next } { u=$0; k=u; if (k ~ /^https?:\/\/[^\/?#]+$/) k=k "/"; if (!(k in got) && !(u in got)) print k, 0, ts, "sem resposta" }' "$out" "$sel" >>"$out"
+}
+
+sitemap_probe_curl() {   # <sel> <out> <now>
+    local sel=$1 out=$2 now=$3 cfg="$TMP_APP/sm/curl.cfg" bd="$TMP_APP/sm/bodies" raw="$TMP_APP/sm/curl.out" u i=0 n=0
+    rm -rf -- "$bd"; mkdir -p -- "$bd"; : >"$raw"
+    {
+        printf 'silent\nshow-error\ninsecure\nmax-time = %s\nconnect-timeout = 5\nparallel\nparallel-max = 8\nmax-filesize = 524288\n' "$SITEMAP_CHECK_TIMEOUT"
+        printf 'user-agent = "ATL4SAPP-sitemap-check"\nwrite-out = "%%{url_effective}\\t%%{http_code}\\t%%{redirect_url}\\t%%{size_download}\\t%%{content_type}\\t%%{time_total}\\t%%{remote_ip}\\t%%header{server}\\t%%header{x-powered-by}\\t%%{filename_effective}\\n"\n'
+    } >"$cfg"
+    declare -A idx=()
+    while IFS= read -r u; do
+        if [[ $u =~ ^https?://[^[:space:][:cntrl:]\"\\]+$ ]]; then i=$((i + 1)); idx[$bd/$i]=$u; printf 'url = "%s"\noutput = "%s/%s"\n' "$u" "$bd" "$i" >>"$cfg"; n=$((n + 1))
+        else printf '%s\t0\t%s\tURL inválida\n' "$u" "$now" >>"$out"; fi
+    done <"$sel"
+    (( n )) && curl -K "$cfg" >"$raw" 2>/dev/null
+    local url code loc size ctype tt ip srv xpb fn title tech
+    while IFS=$'\t' read -r url code loc size ctype tt ip srv xpb fn; do
+        [[ $url == http* ]] || continue
+        [[ $srv == '%header'* ]] && srv=""; [[ $xpb == '%header'* ]] && xpb=""
+        title=""; [[ -s $fn ]] && title=$(LC_ALL=C tr '\n\r\t' '   ' <"$fn" | sed -n 's/.*<[tT][iI][tT][lL][eE][^>]*>\([^<]*\)<.*/\1/p' | head -n1)
+        tech=${xpb:+$xpb}
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$url" "${code:-0}" "$now" "curl" "$(_sm_clean "$title")" "$(_sm_clean "$srv")" "$(_sm_clean "$tech")" "${size:-0}" "$(_sm_clean "$ctype")" "$(_sm_clean "$loc")" "${tt:-}" "$ip" "" >>"$out"
+    done <"$raw"
+    LC_ALL=C awk -F'\t' -v OFS='\t' -v ts="$now" 'FILENAME == ARGV[1] { got[$1]=1; next } !($0 in got) { print $0, 0, ts, "sem resposta" }' "$out" "$sel" >>"$out" 2>/dev/null
+    rm -rf -- "$bd"
 }
 
 # executa as validações pedidas (SM_CHECK_MODE: new|all; SM_CHECK: URLs explícitas) sobre a lista final atual
@@ -235,6 +287,9 @@ sitemap_run_checks() {
         (( $(count_lines "$sel") < ${#SM_CHECK[@]} )) && log_warn "algumas URLs foram ignoradas (inválidas ou fora do escopo)"
     elif [[ $SM_CHECK_MODE == all ]]; then cp -- "$fin" "$sel"
     else LC_ALL=C awk -F'\t' 'FILENAME == ARGV[1] { done[$1]=1; next } !($0 in done)' "$d/checks.tsv" "$fin" >"$sel"; fi
+    if (( SITEMAP_CHECK_BOTH )); then    # testa também o outro esquema (http<->https) das mesmas URLs
+        { cat -- "$sel"; sed -E 's#^http://([^/:?\#]+)([/?\#]|$)#https://\1\2#;t;s#^https://([^/:?\#]+)([/?\#]|$)#http://\1\2#;t;d' "$sel"; } | LC_ALL=C sort -u >"$sel.b"; mv -f -- "$sel.b" "$sel"
+    fi
     head -n "$SITEMAP_CHECK_MAX" "$sel" >"$sel.h"; mv -f -- "$sel.h" "$sel"
     local n; n=$(count_lines "$sel"); (( n )) || { log_info "nenhuma URL para validar"; return 0; }
     log_info "validando $n URL(s) (timeout ${SITEMAP_CHECK_TIMEOUT}s, sem seguir redirecionamentos)…"

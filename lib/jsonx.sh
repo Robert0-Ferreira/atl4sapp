@@ -29,6 +29,14 @@ html_escape() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/
 
 jx_probe_live() { jq -r '# F:probe_live
     select(.status_code != null) | .url' "$1" 2>/dev/null; }
+# info da página por endpoint (uma linha por URL sondada, HTTP e HTTPS separados):
+# url code title server tech size ctype location rtime ip cdn   (tabs/quebras removidos)
+jx_pages_tsv() { jq -r '# F:pages_tsv
+    def d: if . == null or . == "" then "" else (tostring | gsub("[\t\r\n]+"; " ") | .[0:200]) end;
+    select(.status_code != null and (.url // "") != "")
+    | [ (.url|d), (.status_code|tostring), (.title|d), (.webserver|d), (((.tech // []) | join(";"))|d),
+        ((.content_length // 0)|tostring), (.content_type|d), (.location|d), ((.time // .response_time // "")|d),
+        ((.host_ip // (.a // [] | .[0]) // "")|d), (.cdn_name|d) ] | @tsv' "$1" 2>/dev/null; }
 jx_locations() { jq -r '# F:locations
     .location // empty' "$1" 2>/dev/null; }
 jx_tech_tsv() { jq -r '# F:tech_tsv
