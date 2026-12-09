@@ -93,7 +93,7 @@ write_summary() {
             "$(_n "$ASSET_DIR/candidates.txt")" "$(_n "$ASSET_DIR/discovered-subs.txt")" "$(_n "$ASSET_DIR/alive-subs.txt")" "$(_n "$ASSET_DIR/new-assets.txt")" \
             "$(_n "$ASSET_DIR/known-assets.txt")" "$(_n "$ASSET_DIR/external-hosts.txt")" "$(_n "$ASSET_DIR/excluded-hosts.txt")" "$(_n "$ASSET_DIR/wildcard-suspects.txt")"
         printf ' "technologies":%s,"favicons":%s,"screenshots":%s,\n' "$(_n "$TECH_DIR/technologies.txt")" "$(_n "$TECH_DIR/favicons.txt")" \
-            "$(find "$SHOT_DIR" -maxdepth 2 -type f \( -name '*.png' -o -name '*.jpg' \) 2>/dev/null | wc -l | tr -d ' ')"
+            "$(find "$SHOT_DIR" -maxdepth 2 -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \) 2>/dev/null | wc -l | tr -d ' ')"
         printf ' "new_since_previous":{"urls":%s,"assets":%s,"js":%s,"api":%s},\n' \
             "$(_n "$DIFF_DIR/new-urls.txt")" "$(_n "$DIFF_DIR/new-assets.txt")" "$(_n "$DIFF_DIR/new-js.txt")" "$(_n "$DIFF_DIR/new-api.txt")"
         printf ' "sitemap":{"enabled":%s,"urls":%s,"manual":%s,"removed":%s,"path":%s},\n' \

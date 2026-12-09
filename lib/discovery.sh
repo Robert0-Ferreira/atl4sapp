@@ -30,8 +30,21 @@ discovery_stage1() {
         (( REDIRECTS == 0 )) && cmd+=(-dr)
         (( RATE_LIMIT > 0 )) && cmd+=(-rl "$RATE_LIMIT")
         for h in "${HEADERS[@]:-}"; do [[ -n $h ]] && cmd+=(-H "$h"); done
+        local -a kbase=("${cmd[@]}")
         cmd+=("${TA[@]}")
-        launch katana "$RAW_DIR/katana.txt" "" -- "${cmd[@]}"
+        if (( ${#TA[@]} )); then
+            # se os argumentos extras do perfil/CLI forem recusados pela versão instalada, repete só com o básico
+            job_slot_wait "${TOOL_PARALLEL:-4}"
+            ( run_tool katana "$RAW_DIR/katana.txt" "" -- "${cmd[@]}"
+              if [[ ${LAST_TOOL_STATUS:-} == failed ]]; then
+                  log_warn "katana: repetindo sem os argumentos extras (${TA[*]})"
+                  [[ -f ${STATUS_FILE:-} ]] && sed -i '/^katana\tfailed\t/d' "$STATUS_FILE" 2>/dev/null
+                  run_tool katana "$RAW_DIR/katana.txt" "" -- "${kbase[@]}"
+              fi ) &
+            _STAGE_PIDS+=("$!"); register_child "$!"
+        else
+            launch katana "$RAW_DIR/katana.txt" "" -- "${cmd[@]}"
+        fi
     fi
 
     # ---- gau (passivo) ----

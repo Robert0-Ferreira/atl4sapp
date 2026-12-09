@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7.1 — correção do katana e das screenshots
+- **katana falhava em todos os apps (rc=2)**: os perfis passavam `-kf robotstxt,sitemapxml`, e o katana v1.8 só aceita **um** valor em `-kf` (`robotstxt`, `sitemapxml` ou `all`). Perfis normal/aggressive agora usam `-kf all` (profundidade ≥ 3); o light não usa `-kf`.
+- Se o katana recusar os argumentos extras do perfil/CLI, ele é **repetido automaticamente só com o básico**; o status deixa de ficar `partial` por isso.
+- **Erros de ferramentas nunca mais ficam invisíveis**: quando a ferramenta falha sem escrever erro, `logs/<ferramenta>.stderr` é mantido com o rc e o comando, e as últimas linhas aparecem no terminal.
+- `summary.json` passa a contar screenshots `.jpeg` (antes mostrava 0).
+- Mapa HTML: o 📷 agora reconhece o nome dos arquivos do gowitness (`https---host-443-caminho.jpeg`) e ignora capturas inconsistentes como `http://host:443/`.
+
 ## v1.7.0 — importar lista de URLs
 - **`atl4sapp --import-urls LISTA.txt [--keep-dead]`** (também `sitemap --import-urls`): lê um `.txt` (uma URL ou host/caminho por linha; `#` comenta), normaliza, **distribui pelos apps existentes** conforme o host, aplica escopo/exclusões, **valida em HTTP e HTTPS** e adiciona ao mapa só as acessíveis (com `--keep-dead` adiciona também as inacessíveis, marcadas). Linhas sem esquema testam `https://` e `http://`.
 - Relatório por URL em `reports/sitemap/import-<data>.tsv` (adicionada, já estava no mapa, descartada, fora do escopo, sem app, inválida). Hosts sem app indicam o comando `atl4sapp -u HOST` para criar o app.

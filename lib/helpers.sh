@@ -7,7 +7,7 @@
 [[ -n "${_ATL4SAPP_HELPERS_LOADED:-}" ]] && return 0
 _ATL4SAPP_HELPERS_LOADED=1
 
-ATL4SAPP_VERSION="1.7.0"
+ATL4SAPP_VERSION="1.7.1"
 
 declare -ga _CHILD_PIDS=()
 declare -ga _STAGE_PIDS=()
@@ -298,10 +298,12 @@ run_tool() {
     case $status in
         ok)      log_ok "$name: $n linhas em $(human_dur "$dur")" ;;
         timeout) log_warn "$name: timeout após $(human_dur "$dur") (resultado parcial: $n linhas)" ;;
-        failed)  log_err  "$name: falhou (rc=$rc) — seguindo com as demais ferramentas (logs/$name.stderr)"
-                 (( VERBOSE )) && tail -n 3 "$errf" 2>/dev/null | sed 's/^/      /' ;;
+        failed)  [[ -s $errf ]] || printf 'rc=%s (a ferramenta não escreveu mensagem de erro)\ncomando: %s\n' "$rc" "$(printf '%q ' "$@")" >"$errf"
+                 log_err  "$name: falhou (rc=$rc) — seguindo com as demais ferramentas (logs/$name.stderr)"
+                 tail -n 3 "$errf" 2>/dev/null | cut -c1-300 | sed 's/^/      /' >&2 ;;
     esac
     [[ -s $errf ]] || (( VERBOSE )) || rm -f -- "$errf"
+    LAST_TOOL_STATUS=$status
     tool_status "$name" "$status" "$dur" "$n"
     return 0
 }
