@@ -32,6 +32,14 @@ apps/<host>/latest -> runs/<ts>/
 ```
 Runs nunca são sobrescritos; `--preserve` gera `MANIFEST.sha256` e torna o run somente-leitura.
 
+## Usar com o ATL4SDNS (mesmo projeto)
+```bash
+atl4sdns init acme -d acme.com --workspace ~/hacking/alvos
+cd ~/hacking/alvos/acme
+atl4sdns normal && atl4sapp --profile normal      # ou: atl4sdns normal --then-app
+```
+O ATL4SAPP lê `all-alive.txt` (gerado pelo ATL4SDNS) e respeita `inputs/exclude.txt`.
+
 ## Mapa do site (v1.3)
 Cada app (domínio/subdomínio) ganha `apps/<app>/sitemap/index.html`: árvore de pastas, organograma e lista de todas as URLs achadas. A página **atualiza sozinha durante a descoberta** e é **editável** (adicionar/remover URL ou pasta inteira, notas, desfazer, exportar/importar).
 

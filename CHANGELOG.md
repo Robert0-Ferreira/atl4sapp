@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.0 — projeto compartilhado com o ATL4SDNS
+- **Mesmo projeto, em sequência**: o ATL4SAPP lê o `all-alive.txt` que o ATL4SDNS grava na raiz do projeto (ou `inputs/all-alive.txt`) e os dois usam as mesmas pastas (`inputs/`, `config/`, `history/`, `reports/`). Atalho: `atl4sdns --then-app` roda o DNS e em seguida o ATL4SAPP.
+- **`inputs/exclude.txt` respeitado**: `host.exato.com` e `*.dominio.com` (mesma sintaxe do ATL4SDNS) viram regras de exclusão — hosts excluídos saem da lista de alvos e das URLs do mapa/relatórios.
+- **Marcador `atl4s.project` unificado** (`PROJECT_SCHEMA=`, `PROJECT_NAME=`, `PROJECT_CREATED=`, `PROJECT_CREATED_BY=`): projetos criados pelo ATL4SAPP agora abrem no ATL4SDNS sem avisos; o formato antigo (`schema=`, `name=`…) continua sendo lido.
+
 ## v1.4.2 — banner no formato oficial da suíte (igual ao ATL4SVULN)
 - Banner idêntico ao do ATL4SVULN: orbe + logo ATL4S + `SECURITY SUITE` + linha do escudo + tag do módulo (`A T L 4 S A P P · App Discovery Framework`) + linha `Atlas Security Suite · ATL4SAPP vX`. Cor do módulo violeta (`ATL4S_COLOR`, padrão 141).
 - Impresso em sequência: **sem limpar a tela e sem fixar no topo** (acabou o espaço vazio). Animação de planeta removida; `--animation` apenas revela o banner linha a linha.

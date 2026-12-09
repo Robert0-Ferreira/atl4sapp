@@ -154,6 +154,7 @@ finalize_targets() {
     fi
     TARGETS_FILE="$TMP_ROOT/targets.tsv"
     awk -F'|' '!seen[$1 "_" $3]++' "$TARGETS_RAW" >"$TARGETS_FILE"
+    drop_denied_targets
     TARGET_COUNT=$(count_lines "$TARGETS_FILE")
     (( TARGET_COUNT > 0 )) || die "Nenhum alvo válido (inválidos ignorados: $INVALID_TARGETS). Use -u/-t ou coloque inputs/$INPUT_FILE no projeto"
     (( TARGET_COUNT <= MAX_TOTAL_APPS )) || die "$TARGET_COUNT alvos excedem MAX_TOTAL_APPS=$MAX_TOTAL_APPS"

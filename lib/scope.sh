@@ -87,6 +87,41 @@ load_scope_file() {
     done <"$f"
 }
 
+# Exclusões do projeto compartilhado com o ATL4SDNS: inputs/exclude.txt
+#   host.exato.com  -> nega só esse host        *.interno.com -> nega qualquer subdomínio (não o próprio)
+load_project_excludes() {
+    local f=${PROJECT_ROOT:-}/inputs/exclude.txt line n=0 d cnt=0
+    [[ -n ${PROJECT_ROOT:-} && -f $f && ! -L $f && -r $f ]] || return 0
+    (( $(stat -c %s -- "$f") <= 262144 )) || { log_warn "inputs/exclude.txt grande demais — ignorado"; return 0; }
+    while IFS= read -r line || [[ -n $line ]]; do
+        n=$((n + 1)); (( n > 5000 )) && break
+        line=${line%%#*}; line=${line//[[:space:]]/}; line=${line,,}; line=${line#*://}; line=${line%%/*}
+        [[ -n $line ]] || continue
+        if [[ $line == '*.'* ]]; then
+            d=${line:2}; is_valid_host "$d" || { log_warn "exclude.txt:$n regra inválida ignorada: $line"; continue; }
+            add_scope_rule deny "~^.+\\.${d//./\\.}\$" || continue
+        else
+            is_valid_host "$line" || { log_warn "exclude.txt:$n regra inválida ignorada: $line"; continue; }
+            add_scope_rule deny "=$line" || continue
+        fi
+        cnt=$((cnt + 1))
+    done <"$f"
+    (( cnt )) && log_info "exclusões do projeto (inputs/exclude.txt): $cnt regra(s)"
+    return 0
+}
+
+# remove de TARGETS_FILE (host|...|porta) os hosts negados por regras de exclusão
+drop_denied_targets() {
+    local rf="$TMP_ROOT/deny.rules" r n0 n1; : >"$rf"
+    for r in "${SCOPE_RULES_GLOBAL[@]:-}"; do [[ -n $r && ${r%%$'\t'*} =~ ^[aer]$ ]] && printf '%s\n' "${r//$'\t'/|}" >>"$rf"; done
+    [[ -s $rf ]] || return 0
+    n0=$(count_lines "$TARGETS_FILE")
+    LC_ALL=C awk -F'|' "$SCOPE_AWK_LIB"' BEGIN{FS="|"} { if (cls($1) != 3) print }' "$rf" "$TARGETS_FILE" >"$TARGETS_FILE.f" 2>/dev/null && mv -f -- "$TARGETS_FILE.f" "$TARGETS_FILE"
+    n1=$(count_lines "$TARGETS_FILE")
+    (( n0 > n1 )) && log_info "$((n0 - n1)) alvo(s) removido(s) por regra de exclusão"
+    return 0
+}
+
 # build_scope <host> : escreve $ROOTS_FILE (T<TAB>valor) e define ORG_ROOT/SCOPE_DESC
 build_scope() {
     local host=$1 root r

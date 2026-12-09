@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  ATL4SAPP v1.4.2 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
+#  ATL4SAPP v1.5.0 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
 #  "O que existe dentro dos hosts descobertos pelo ATL4SDNS?"
 #
 #  Descobrir. Classificar. Organizar. Documentar.
@@ -238,6 +238,7 @@ load_scope_config() {
     fi
     for r in "${CLI_SCOPE_REGEX[@]:-}";   do [[ -n $r ]] && { add_scope_rule allow "~$r" || exit 1; }; done
     for r in "${CLI_SCOPE_EXCLUDE[@]:-}"; do [[ -n $r ]] && { add_scope_rule deny  "~$r" || exit 1; }; done
+    load_project_excludes
     return 0
 }
 

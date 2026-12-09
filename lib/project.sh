@@ -45,12 +45,14 @@ find_project_marker() {
     return 1
 }
 
+# Formato do marcador (compartilhado com o ATL4SDNS): PROJECT_SCHEMA= PROJECT_NAME= PROJECT_CREATED= PROJECT_CREATED_BY=
+# Também lê o formato antigo do ATL4SAPP (schema= name= created= tool=). Chaves minúsculas são equivalentes.
 marker_get() {   # <arquivo> <chave>  — parser seguro key=value
-    local line k
+    local line k want=${2,,}
     while IFS= read -r line || [[ -n $line ]]; do
-        if [[ $line =~ ^([a-z_]+)=([A-Za-z0-9._:@\ /+-]*)$ ]]; then
-            k=${BASH_REMATCH[1]}
-            [[ $k == "$2" ]] && { printf '%s\n' "${BASH_REMATCH[2]}"; return 0; }
+        if [[ $line =~ ^([A-Za-z_]+)=([A-Za-z0-9._:@\ /+-]*)$ ]]; then
+            k=${BASH_REMATCH[1],,}; k=${k#project_}
+            [[ $k == "$want" ]] && { printf '%s\n' "${BASH_REMATCH[2]}"; return 0; }
         fi
     done <"$1"
     return 1
@@ -115,7 +117,7 @@ resolve_project() {   # <nome|""> <arquivo de alvos explícitos|"">
 }
 
 _write_project_marker() {
-    printf 'schema=%s\nname=%s\ncreated=%s\ntool=atl4sapp %s\n' "$PROJECT_SCHEMA" "$2" "$(iso_now)" "$ATL4SAPP_VERSION" | safe_write_new "$1/$PROJECT_MARKER"
+    printf '# ATL4S — marcador de projeto. Não apague: é ele que identifica a raiz.\nPROJECT_SCHEMA=%s\nPROJECT_NAME=%s\nPROJECT_CREATED=%s\nPROJECT_CREATED_BY=atl4sapp %s\n# DEFAULT_PROFILE=normal\n' "$PROJECT_SCHEMA" "$2" "$(iso_now)" "$ATL4SAPP_VERSION" | safe_write_new "$1/$PROJECT_MARKER"
 }
 
 ensure_layout() {
