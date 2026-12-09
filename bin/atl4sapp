@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  ATL4SAPP v1.12.0 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
+#  ATL4SAPP v1.13.0 — Atlas Application Discovery Framework (módulo 2 da suíte ATL4S)
 #  "O que existe dentro dos hosts descobertos pelo ATL4SDNS?"
 #
 #  Descobrir. Classificar. Organizar. Documentar.
@@ -309,6 +309,7 @@ main() {
     preflight
     finalize_targets
     prepare_out_base
+    persist_explicit_targets
     (( DRY_RUN )) || { acquire_project_lock; }
     log_info "projeto: $PROJECT_NAME ($PROJECT_SRC) | alvos: $TARGET_COUNT | saída: $OUT_BASE/apps/ | paralelo: $APPS_PARALLEL | expand-scope: $EXPAND_SCOPE"
     (( PROJECT_LEGACY )) && log_info "layout legado detectado — compatibilidade ativa"

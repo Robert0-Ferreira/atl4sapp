@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.13.0 — correção: alvos adicionados com `-u`/`-t` não persistiam no projeto
+- **Bug**: `atl4sapp -u HOST` (ou `-t arquivo`) adiciona o host àquela execução e cria a pasta em `apps/<host>/`, mas nunca gravava esse host em `inputs/all-alive.txt`. Resultado: uma run "cheia" seguinte (`atl4sapp --project . --profile aggressive`, sem `-u`) voltava a ler só `inputs/all-alive.txt` e **ignorava silenciosamente** todo host adicionado manualmente antes — mesmo já tendo pasta/histórico em `apps/`. Era preciso lembrar de repetir `-u HOST` pra cada host extra em toda execução futura.
+- **Correção**: alvo(s) explícito(s) novo(s) (que ainda não estavam no arquivo) agora são somados automaticamente a `inputs/$INPUT_FILE` do projeto (o mesmo arquivo que `project_inputs_file()` já usa — raiz ou `inputs/`, o que já existir) logo depois da run. Dedup por host/URL evita duplicar em runs futuras; `--dry-run` nunca grava. Log: `alvo(s) explícito(s) somado(s) a inputs/all-alive.txt (N) — uma próxima run sem -u/-t já inclui`.
+- Testado de ponta a ponta pelo binário real: host novo via `-u` → persiste; run seguinte sem `-u` já inclui os dois alvos; repetir `-u` com o mesmo host não duplica; `--dry-run` não grava nada.
+
 ## v1.12.0 — wordlists próprias do usuário + big.txt como prioridade
 - **`big.txt` agora é a primeira escolha do auto-SecLists** (`CONTENT_WORDLIST_AUTO`): é a mais completa do SecLists para descoberta de conteúdo, e foi a que mais achou coisa no gobuster manual do usuário comparado ao ATL4SAPP. Continua caindo para `raft-large-words-lowercase` → `raft-large-directories` → `directory-list-2.3-medium` → `common` se `big.txt` não existir.
 - **Nova `CONTENT_WORDLIST_DIR`** (config, machine-local — defina em `~/.atl4sapp/atl4sapp.conf`): pasta própria do usuário com wordlists extras (ex.: `~/hacking/wordlists`). O ATL4SAPP soma automaticamente, por nome de arquivo:

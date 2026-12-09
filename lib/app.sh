@@ -144,6 +144,10 @@ stage_explicit_targets() {
     local h
     for h in "${HOSTS[@]:-}"; do [[ -n $h ]] && add_target "$h"; done
     [[ -n $TARGET_FILE ]] && { ingest_file "$TARGET_FILE" || exit 1; }
+    # snapshot só dos explícitos (-u/-t): finalize_targets() acrescenta ao MESMO $TARGETS_RAW os alvos
+    # do inputs/$INPUT_FILE do projeto quando ele estava vazio, então depois disso não dá mais pra
+    # distinguir quem era explícito. persist_explicit_targets() usa este snapshot, não $TARGETS_RAW.
+    cp -- "$TARGETS_RAW" "$TMP_ROOT/targets-explicit.raw"
     return 0
 }
 
@@ -164,6 +168,40 @@ finalize_targets() {
     (( TARGET_COUNT <= MAX_TOTAL_APPS )) || die "$TARGET_COUNT alvos excedem MAX_TOTAL_APPS=$MAX_TOTAL_APPS"
     TARGET_HOSTS_FILE="$TMP_ROOT/target-hosts.txt"
     cut -d'|' -f1 "$TARGETS_FILE" | sortu >"$TARGET_HOSTS_FILE"
+}
+
+# Quando o usuário passa alvos explícitos (-u/-t), eles só entravam nessa execução: uma run "cheia"
+# seguinte (sem -u/-t) voltava a ler só inputs/$INPUT_FILE e esquecia os hosts adicionados na mão.
+# Persiste os hosts novos nesse arquivo (o mesmo que o projeto já usa — raiz ou inputs/, conforme
+# project_inputs_file()), então runs futuras sem -u/-t já os incluem automaticamente.
+persist_explicit_targets() {
+    (( DRY_RUN )) && return 0
+    [[ -s "$TMP_ROOT/targets-explicit.raw" ]] || return 0
+    local f existing="$TMP_ROOT/inputs-existing.txt" added=0 host base port line
+    if ! f=$(project_inputs_file); then
+        if (( PROJECT_LEGACY )); then f="$PROJECT_ROOT/$INPUT_FILE"
+        else f="$PROJECT_ROOT/inputs/$INPUT_FILE"; mkdir -p -- "$PROJECT_ROOT/inputs" 2>/dev/null; fi
+    fi
+    [[ -L $f ]] && { log_warn "$f é um symlink — não persistindo alvos explícitos"; return 0; }
+    : >"$existing"
+    if [[ -f $f ]]; then
+        while IFS= read -r line || [[ -n $line ]]; do
+            line=${line%$'\r'}; line=${line%%#*}
+            line=${line#"${line%%[![:space:]]*}"}; line=${line%"${line##*[![:space:]]}"}
+            [[ -n $line ]] && printf '%s\n' "${line,,}" >>"$existing"
+        done <"$f"
+    fi
+    while IFS='|' read -r host base port; do
+        [[ -n $host ]] || continue
+        line=${base:-$host}
+        if ! grep -qxF -- "${line,,}" "$existing" 2>/dev/null && ! grep -qxF -- "${host,,}" "$existing" 2>/dev/null; then
+            printf '%s\n' "$line" >>"$f"
+            printf '%s\n' "${line,,}" >>"$existing"
+            added=$((added + 1))
+        fi
+    done <"$TMP_ROOT/targets-explicit.raw"
+    (( added > 0 )) && log_info "alvo(s) explícito(s) somado(s) a ${f#"$PROJECT_ROOT"/} ($added) — uma próxima run sem -u/-t já inclui"
+    return 0
 }
 
 prepare_out_base() {
