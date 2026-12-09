@@ -3,6 +3,7 @@
 ## v1.4.1 — banner padronizado e sem animação
 - A animação do planeta agora é **opcional**: por padrão só aparece o banner estático; use `--animation` para ligar (`--no-animation` continua aceito).
 - Banner refeito como um bloco único, **centralizado em 47 colunas** (planeta, wordmark ATL4S, tag do módulo, versão e slogan alinhados no mesmo eixo); removido o emoji de escudo (largura ambígua que desalinhava) e o texto agora é só de largura simples.
+- Planeta do banner agora é um globo gerado por fórmula (21x9, simétrico), no lugar do contorno ASCII irregular; `planet.txt` próprio em `~/.atl4s/templates` continua tendo prioridade. Linha da versão encurtada para a largura do logo.
 - O banner só é fixado no topo quando o terminal tem altura suficiente (banner + 10 linhas).
 
 ## v1.4 — validação de acesso no mapa do site

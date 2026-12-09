@@ -63,14 +63,16 @@ planet_find() {   # <nome> -> caminho
     return 1
 }
 
+# Globo estático do banner: gerado por fórmula (simétrico), 21x9, centralizado em 47 colunas.
+# Um planet.txt próprio em ~/.atl4s/templates (ou ATL4S_TEMPLATES) tem prioridade, se couber no terminal.
 planet_static() {
-    local f cols; cols=$(tput cols 2>/dev/null || echo 80)
-    if f=$(planet_find planet.txt) && [[ $(wc -c <"$f") -lt 8192 ]] && \
-       LC_ALL=C awk -v c="$cols" 'length>c{bad=1} END{exit bad}' "$f" 2>/dev/null; then
-        cat -- "$f"
-    else
-        builtin_planet
-    fi
+    local f cols d; cols=$(tput cols 2>/dev/null || echo 80)
+    for d in "${ATL4S_TEMPLATES:-}" "$HOME/.atl4s/templates" "$HOME/.atl4s"; do
+        f="$d/planet.txt"
+        if [[ -n $d && -f $f && -r $f && ! -L $f && $(wc -c <"$f") -lt 8192 ]] && \
+           LC_ALL=C awk -v c="$cols" 'length>c{bad=1} END{exit bad}' "$f" 2>/dev/null; then cat -- "$f"; return 0; fi
+    done
+    PLANET_R=4 planet_frame 0.9 | sed 's/^/             /; s/[[:space:]]*$//'
 }
 
 # Quadro do globo girando (projeção ortográfica + textura procedural).
@@ -165,7 +167,7 @@ banner_print() {
     [[ -n $C_BLD ]] && printf '\033[38;5;%sm' "${ATL4S_COLOR:-141}"
     while IFS= read -r line; do printf '%s\n' "$line"; wmn=$((wmn + 1)); done <<<"$wm"
     [[ -n $C_BLD ]] && printf '\033[0m'
-    printf '\n%s%s%s\n' "$C_BLD" "$(_center47 "ATL4SAPP v$ATL4SAPP_VERSION - Atlas Application Discovery")" "$C_RST"
+    printf '\n%s%s%s\n' "$C_BLD" "$(_center47 "ATL4SAPP v$ATL4SAPP_VERSION | Atlas App Discovery")" "$C_RST"
     printf '%s%s%s\n\n' "$C_DIM" "$(_center47 "Discover . Classify . Organize . Document")" "$C_RST"
     BANNER_H=$((n + wmn + 4))
 }
