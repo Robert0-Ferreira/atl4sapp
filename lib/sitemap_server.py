@@ -35,11 +35,17 @@ def make(args):
     state = {"timer": None}
     lock = threading.Lock()
 
+    run_lock = threading.Lock()
+
+    def run(extra=()):
+        with run_lock:   # uma execução por vez (rebuild e validação não se sobrepõem)
+            try:
+                return subprocess.run(list(args.cmd) + list(extra), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=900).returncode == 0
+            except Exception:
+                return False
+
     def rebuild():
-        try:
-            subprocess.run(args.cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
-        except Exception:
-            pass
+        run()
 
     def schedule():
         with lock:
@@ -107,7 +113,8 @@ def make(args):
             self._send(200, data, TYPES[os.path.splitext(name)[1]], extra)
 
         def do_POST(self):
-            if not self._host_ok() or self.path.split("?")[0] != "/api/edits":
+            route = self.path.split("?")[0]
+            if not self._host_ok() or route not in ("/api/edits", "/api/check"):
                 return self._send(403, "{}", "application/json")
             origin = self.headers.get("Origin")
             if origin and origin not in ("http://127.0.0.1:%d" % self.server.server_port, "http://localhost:%d" % self.server.server_port):
@@ -124,6 +131,15 @@ def make(args):
                 text = self.rfile.read(n).decode("utf-8")
             except UnicodeDecodeError:
                 return self._send(400, '{"ok":false,"error":"utf-8"}', "application/json")
+            if route == "/api/check":
+                urls = [u.strip() for u in text.split("\n") if u.strip()]
+                if not urls or len(urls) > 500 or not all(URL_RE.match(u) for u in urls):
+                    return self._send(400, '{"ok":false,"error":"URLs inválidas (máx. 500)"}', "application/json")
+                extra = []
+                for u in urls:
+                    extra += ["--verify", u]
+                good = run(extra)
+                return self._send(200 if good else 500, '{"ok":%s}' % ("true" if good else "false"), "application/json")
             ok, why = valid_edits(text)
             if not ok:
                 return self._send(400, '{"ok":false,"error":%s}' % repr(why).replace("'", '"'), "application/json")

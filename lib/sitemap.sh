@@ -16,7 +16,8 @@ _ATL4SAPP_SITEMAP_LOADED=1
 
 ENABLE_SITEMAP=${ENABLE_SITEMAP:-1}; SITEMAP_LIVE=${SITEMAP_LIVE:-1}
 SITEMAP_INTERVAL=${SITEMAP_INTERVAL:-5}; SITEMAP_MAX_URLS=${SITEMAP_MAX_URLS:-100000}
-SM_PID=""; SM_N=0; SM_MAN=0; SM_REM=0
+SITEMAP_CHECK_TIMEOUT=${SITEMAP_CHECK_TIMEOUT:-10}; SITEMAP_CHECK_MAX=${SITEMAP_CHECK_MAX:-5000}
+SM_PID=""; SM_N=0; SM_MAN=0; SM_REM=0; SM_OK=0; SM_DEAD=0; SM_UNK=0
 
 sitemap_dir() { printf '%s/sitemap' "$APP_DIR"; }
 
@@ -133,7 +134,9 @@ sitemap_write_data() {   # <status> <edits.clean>
         LC_ALL=C awk -F'\t' "$_SM_JE"' $1=="TREE"{printf "%s\"%s\"", (n++?",":""), je($2)}' "$ec"
         printf '],"notes":['
         LC_ALL=C awk -F'\t' "$_SM_JE"' $1=="NOTE"{printf "%s[\"%s\",\"%s\"]", (n++?",":""), je($2), je($3)}' "$ec"
-        printf ']}};\n'
+        printf ']},\n"checks":['
+        [[ -f $d/checks.tsv ]] && LC_ALL=C awk -F'\t' "$_SM_JE"' NF>=3 { printf "%s[\"%s\",%d,%d,\"%s\"]", (n++?",":""), je($1), $2+0, $3+0, je($4) }' "$d/checks.tsv"
+        printf ']};\n'
     } >"$tmp" && mv -f -- "$tmp" "$d/sitemap-data.js"
     [[ -f $tmp ]] && rm -f -- "$tmp"
     return 0
@@ -165,9 +168,78 @@ sitemap_build() {
     if (( ! live )); then
         sitemap_final_urls "$ec" "$fin"
         cp -- "$fin" "$d/sitemap-urls.txt"
+        sitemap_apply_checks "$fin"
         SM_N=$(count_lines "$fin"); SM_MAN=$(grep -c '^ADD' "$ec" 2>/dev/null); SM_REM=$(grep -cE '^(DEL|TREE)' "$ec" 2>/dev/null)
     fi
     return 0
+}
+
+# ---- validação de acesso -----------------------------------------------------------------
+# acessível = 2xx/3xx/401/403/405 (o servidor respondeu); inacessível = 000/404/410/5xx/demais
+sitemap_is_alive() { local c=$1; (( (c >= 200 && c < 400) || c == 401 || c == 403 || c == 405 )); }
+
+# grava sitemap-alive/dead/unchecked.txt a partir da lista final e de checks.tsv; sincroniza processed/live-urls.txt
+sitemap_apply_checks() {   # <final.txt>
+    local fin=$1 d lu tmp; d=$(sitemap_dir)
+    [[ -f $d/checks.tsv ]] || : >"$d/checks.tsv"
+    : >"$d/.alive.$$"; : >"$d/.dead.$$"; : >"$d/.unk.$$"
+    LC_ALL=C awk -F'\t' -v A="$d/.alive.$$" -v D="$d/.dead.$$" -v U="$d/.unk.$$" '
+        FILENAME == ARGV[1] { c=$2+0; if (NF >= 3) code[$1]=c; next }
+        { u=$1; if (!(u in code)) { print u > U; next } c=code[u]
+          if ((c >= 200 && c < 400) || c == 401 || c == 403 || c == 405) print u > A; else print u > D }' \
+        "$d/checks.tsv" "$fin"
+    local f; for f in alive dead unk; do
+        LC_ALL=C sort -u "$d/.$f.$$" >"$d/.$f.s.$$"; mv -f -- "$d/.$f.s.$$" "$d/sitemap-$([[ $f == unk ]] && echo unchecked || echo $f).txt"; rm -f -- "$d/.$f.$$"
+    done
+    SM_OK=$(count_lines "$d/sitemap-alive.txt"); SM_DEAD=$(count_lines "$d/sitemap-dead.txt"); SM_UNK=$(count_lines "$d/sitemap-unchecked.txt")
+    # processed/live-urls.txt: + acessíveis, − inacessíveis (só o que foi validado)
+    lu="$PROC_DIR/live-urls.txt"
+    if [[ -d $PROC_DIR && -f $d/checks.tsv ]] && (( SM_OK + SM_DEAD > 0 )); then
+        tmp="$PROC_DIR/.live.$$"
+        { [[ -f $lu ]] && cat -- "$lu"; cat -- "$d/sitemap-alive.txt"; } | LC_ALL=C sort -u | LC_ALL=C grep -vxFf "$d/sitemap-dead.txt" >"$tmp"; mv -f -- "$tmp" "$lu"
+    fi
+}
+
+# probe de URLs (stdin: uma URL por linha, já filtradas pelo escopo) -> upsert em checks.tsv
+sitemap_probe() {
+    local d cfg out n=0 u; d=$(sitemap_dir); cfg="$TMP_APP/sm/curl.cfg"; out="$TMP_APP/sm/probe.out"
+    have curl || { log_err "validação requer curl"; return 1; }
+    : >"$cfg"; : >"$out"
+    {
+        printf 'silent\nshow-error\ninsecure\nmax-time = %s\nconnect-timeout = 5\nparallel\nparallel-max = 8\n' "$SITEMAP_CHECK_TIMEOUT"
+        printf 'user-agent = "ATL4SAPP-sitemap-check"\nwrite-out = "%%{url_effective}\\t%%{http_code}\\t%%{redirect_url}\\n"\n'
+    } >"$cfg"
+    while IFS= read -r u; do
+        [[ $u =~ ^https?://[^[:space:][:cntrl:]\"\\]+$ ]] || { printf '%s\t000\t(url inválida)\n' "$u" >>"$out"; continue; }
+        printf 'url = "%s"\noutput = "/dev/null"\n' "$u" >>"$cfg"; n=$((n + 1))
+    done
+    (( n )) && curl -K "$cfg" >>"$out" 2>/dev/null
+    local tmp="$d/.checks.$$" now; now=$(date +%s)
+    [[ -f $d/checks.tsv ]] || : >"$d/checks.tsv"
+    LC_ALL=C awk -F'\t' -v now="$now" '
+        FILENAME == ARGV[1] { if ($1 != "") { rec[$1]=$2 "\t" $3 "\t" $4; } next }
+        { if ($1 !~ /^https?:\/\// || $2 !~ /^[0-9]+$/) next; note=$3; gsub(/[\t\r\n]/, " ", note); rec[$1]=($2+0) "\t" now "\t" substr(note, 1, 120) }
+        END { for (u in rec) print u "\t" rec[u] }' "$d/checks.tsv" "$out" | LC_ALL=C sort >"$tmp" && mv -f -- "$tmp" "$d/checks.tsv"
+    [[ -f $tmp ]] && rm -f -- "$tmp"
+    return 0
+}
+
+# executa as validações pedidas (SM_CHECK_MODE: new|all; SM_CHECK: URLs explícitas) sobre a lista final atual
+sitemap_run_checks() {
+    (( ${#SM_CHECK[@]} )) || [[ -n $SM_CHECK_MODE ]] || return 0
+    local d fin sel; d=$(sitemap_dir); fin="$TMP_APP/sm/final.txt"; sel="$TMP_APP/sm/sel.txt"
+    sitemap_build done "$RAW_DIR" "$PROC_DIR" 0 || return 1        # garante seen/ADD atualizados
+    [[ -f $d/checks.tsv ]] || : >"$d/checks.tsv"
+    : >"$sel"
+    if (( ${#SM_CHECK[@]} )); then printf '%s\n' "${SM_CHECK[@]}" | normalize_urls | scope_filter "$ROOTS_FILE" >"$sel"
+        (( $(count_lines "$sel") < ${#SM_CHECK[@]} )) && log_warn "algumas URLs foram ignoradas (inválidas ou fora do escopo)"
+    elif [[ $SM_CHECK_MODE == all ]]; then cp -- "$fin" "$sel"
+    else LC_ALL=C awk -F'\t' 'FILENAME == ARGV[1] { done[$1]=1; next } !($0 in done)' "$d/checks.tsv" "$fin" >"$sel"; fi
+    head -n "$SITEMAP_CHECK_MAX" "$sel" >"$sel.h"; mv -f -- "$sel.h" "$sel"
+    local n; n=$(count_lines "$sel"); (( n )) || { log_info "nenhuma URL para validar"; return 0; }
+    log_info "validando $n URL(s) (timeout ${SITEMAP_CHECK_TIMEOUT}s, sem seguir redirecionamentos)…"
+    sitemap_probe <"$sel"
+    SM_CHECK=(); SM_CHECK_MODE=""
 }
 
 # ---- ao vivo (durante a descoberta) -----------------------------------------
@@ -208,7 +280,7 @@ sitemap_finalize() {
     sitemap_live_stop
     if sitemap_build done "$RAW_DIR" "$PROC_DIR" 0; then
         [[ -f $(sitemap_dir)/sitemap-urls.txt ]] && cp -- "$(sitemap_dir)/sitemap-urls.txt" "$PROC_DIR/sitemap-urls.txt"
-        log_ok "mapa do site: $SM_N URLs ($SM_MAN manuais, $SM_REM remoções) — ${APP_DIR#"$OUT_BASE"/}/sitemap/index.html"
+        log_ok "mapa do site: $SM_N URLs ($SM_MAN manuais, $SM_REM remoções; acessíveis $SM_OK, inacessíveis $SM_DEAD) — ${APP_DIR#"$OUT_BASE"/}/sitemap/index.html"
     fi
 }
 
@@ -236,7 +308,8 @@ sitemap_project_index() {
 }
 
 # ---- subcomando `sitemap` (reconstrói a partir do último run + edições) -----------------
-declare -a SM_OPS=()
+declare -a SM_OPS=() SM_CHECK=()
+SM_CHECK_MODE=""
 SM_SERVE=0
 
 sitemap_cmd() {
@@ -247,7 +320,7 @@ sitemap_cmd() {
         while IFS= read -r id; do ids+=("$id"); done < <(find "$OUT_BASE/apps" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | LC_ALL=C sort)
     fi
     (( ${#ids[@]} )) || die "nenhum app encontrado em $OUT_BASE/apps — rode uma análise primeiro"
-    if (( ${#SM_OPS[@]} || SM_SERVE )) && (( ${#ids[@]} != 1 )); then die "--add/--remove/--serve exigem exatamente um app (use -u host)"; fi
+    if (( ${#SM_OPS[@]} || ${#SM_CHECK[@]} || SM_SERVE )) && (( ${#ids[@]} != 1 )); then die "--add/--remove/--verify/--serve exigem exatamente um app (use -u host)"; fi
     for id in "${ids[@]}"; do
         app_dir="$OUT_BASE/apps/$id"; latest="$app_dir/latest"
         [[ -d $app_dir ]] || { log_warn "app sem dados: $id"; continue; }
@@ -259,8 +332,10 @@ sitemap_cmd() {
         else RUN_NAME=manual; RAW_DIR="$TMP_APP/none"; PROC_DIR="$TMP_APP/none"; mkdir -p -- "$RAW_DIR"; fi
         sitemap_prepare || continue
         sitemap_apply_ops
+        sitemap_run_checks
         sitemap_build done "$RAW_DIR" "$PROC_DIR" 0
-        log_ok "mapa do site: $id — $SM_N URLs ($SM_MAN manuais, $SM_REM remoções) → $(sitemap_dir)/index.html"
+        [[ -f $PROC_DIR/live-urls.txt && -d $PROC_DIR ]] && cp -- "$(sitemap_dir)/sitemap-urls.txt" "$PROC_DIR/sitemap-urls.txt" 2>/dev/null
+        log_ok "mapa do site: $id — $SM_N URLs ($SM_MAN manuais, $SM_REM remoções; acessíveis $SM_OK, inacessíveis $SM_DEAD, sem validar $SM_UNK) → $(sitemap_dir)/index.html"
         n=$((n + 1))
     done
     (( n )) || die "nenhum mapa gerado"

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4 — validação de acesso no mapa do site
+- Botões **✓ Validar novas / ✓ Validar todas / ✓ Validar este ramo / ✓ (por URL)** e opção "validar após adicionar" no diálogo de adicionar URL. Selos **● acessível** (verde) e **✕ inacessível** (vermelho) por URL e somados por pasta/host.
+- Critério: *acessível* = HTTP 2xx/3xx/401/403/405 (o servidor respondeu); *inacessível* = sem resposta, 404/410, 5xx e demais. Sem seguir redirecionamentos, só URLs dentro do escopo, timeout `SITEMAP_CHECK_TIMEOUT` (padrão 10 s), 8 em paralelo.
+- A página precisa do servidor local (`atl4sapp sitemap -u HOST --serve`) para validar, pois navegadores bloqueiam a leitura do status HTTP em arquivos locais (CORS). Em modo arquivo, o botão mostra o comando equivalente.
+- CLI: `atl4sapp sitemap -u HOST --verify URL [--verify URL…] | --verify-new | --verify-all`.
+- **Arquivos atualizados a cada validação**: `sitemap/checks.tsv` (histórico: URL, código, data, nota), `sitemap/sitemap-alive.txt`, `sitemap-dead.txt`, `sitemap-unchecked.txt`, e `processed/live-urls.txt` (+ acessíveis, − inacessíveis). `sitemap-urls.txt` continua com todas as URLs. Novas chaves: `SITEMAP_CHECK_TIMEOUT`, `SITEMAP_CHECK_MAX`.
+
 ## v1.3 — mapa HTML do site
 - **Mapa do site por domínio/subdomínio** em `apps/<app>/sitemap/index.html`: todas as URLs e diretórios encontrados, em três visões — **Pastas** (árvore), **Organograma** (host → diretórios → páginas) e **Lista** — com busca, filtros (API, JS, GraphQL, Swagger, Arquivos, Params, Novas, Manuais), painel de detalhes e destaque de URLs novas.
 - **Atualização ao vivo**: durante a descoberta o mapa é regravado a cada `SITEMAP_INTERVAL` s (padrão 5) e a página se atualiza sozinha (abre direto por `file://`, sem servidor). Status: *em andamento* / *concluído* / *interrompido* (Ctrl+C).

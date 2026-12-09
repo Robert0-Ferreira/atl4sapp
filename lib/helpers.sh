@@ -7,7 +7,7 @@
 [[ -n "${_ATL4SAPP_HELPERS_LOADED:-}" ]] && return 0
 _ATL4SAPP_HELPERS_LOADED=1
 
-ATL4SAPP_VERSION="1.3"
+ATL4SAPP_VERSION="1.4"
 
 declare -ga _CHILD_PIDS=()
 declare -ga _STAGE_PIDS=()

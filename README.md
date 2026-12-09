@@ -41,6 +41,8 @@ atl4sapp sitemap -u portal.example.com.br --add https://portal.example.com.br/ad
 atl4sapp sitemap -u portal.example.com.br --remove-tree https://portal.example.com.br/old
 atl4sapp sitemap -u portal.example.com.br --serve                       # salva edições direto do navegador
 ```
+**Validar se as URLs respondem**: com `--serve`, use os botões *✓ Validar* no mapa (ou `atl4sapp sitemap -u HOST --verify URL | --verify-new | --verify-all`). O resultado atualiza `sitemap-alive.txt`, `sitemap-dead.txt`, `sitemap-unchecked.txt`, `checks.tsv` e `processed/live-urls.txt`. Acessível = HTTP 2xx/3xx/401/403/405.
+
 Edições manuais ficam em `sitemap/sitemap-edits.tsv` e valem em todas as execuções seguintes. Índice de todos os apps: `reports/sitemap/index.html`. Desligar: `--no-sitemap` ou `ENABLE_SITEMAP=0`.
 
 ## Escopo
