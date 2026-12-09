@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.2 — banner no formato oficial da suíte (igual ao ATL4SVULN)
+- Banner idêntico ao do ATL4SVULN: orbe + logo ATL4S + `SECURITY SUITE` + linha do escudo + tag do módulo (`A T L 4 S A P P · App Discovery Framework`) + linha `Atlas Security Suite · ATL4SAPP vX`. Cor do módulo violeta (`ATL4S_COLOR`, padrão 141).
+- Impresso em sequência: **sem limpar a tela e sem fixar no topo** (acabou o espaço vazio). Animação de planeta removida; `--animation` apenas revela o banner linha a linha.
+
 ## v1.4.1 — banner padronizado e sem animação
 - A animação do planeta agora é **opcional**: por padrão só aparece o banner estático; use `--animation` para ligar (`--no-animation` continua aceito).
 - Banner refeito como um bloco único, **centralizado em 47 colunas** (planeta, wordmark ATL4S, tag do módulo, versão e slogan alinhados no mesmo eixo); removido o emoji de escudo (largura ambígua que desalinhava) e o texto agora é só de largura simples.

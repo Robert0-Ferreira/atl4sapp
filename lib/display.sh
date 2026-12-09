@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 #  ATL4SAPP :: lib/display.sh
-#  Cores, logs, animação do planeta Atlas, banner estático fixo no topo,
+#  Cores, logs, banner da suíte (formato ATL4S),
 #  --help, --version e --check.
 # =============================================================================
 [[ -n "${_ATL4SAPP_DISPLAY_LOADED:-}" ]] && return 0
@@ -39,166 +39,58 @@ log_progress() { _logfile STEP  "$*"; printf '%s[>]%s %s%s\n' "$C_CYN" "$C_RST" 
 log_dbg()      { _logfile DEBUG "$*"; (( VERBOSE )) && printf '%s[~] %s%s%s\n' "$C_DIM" "${APP_TAG:+$APP_TAG }" "$*" "$C_RST"; return 0; }
 
 # ----------------------------------------------------------------------------
-# Planeta Atlas
+# Banner da suíte Atlas Security Suite (mesmo formato do ATL4SVULN):
+# orbe + wordmark ATL4S + escudo + tag do módulo. Impresso em sequência, sem limpar
+# a tela e sem fixar no topo (não deixa espaço vazio). Cor do módulo: ATL4S_COLOR (APP = 141).
+# Animação (revelação de cima para baixo) só com --animation.
 # ----------------------------------------------------------------------------
-builtin_planet() {
-cat <<'EOF'
-            .-""""-.
-         .-"        "-.
-       .'              '.
-      /                  \
-     |       ATL4SAPP     |
-      \                  /
-       '.              .'
-         '-.______.-'
-EOF
+_atl4sapp_lines() {
+cat <<'ART'
+                 .-"""""-.
+               .'    :    '.
+              /   .--+--.   \
+             |   /   :   \   |
+             |--+----O----+--|
+             |   \   :   /   |
+              \   '--+--'   /
+               '.    :    .'
+                 '-.....-'
+
+   █████╗ ████████╗██╗      ██╗  ██╗███████╗
+  ██╔══██╗╚══██╔══╝██║      ██║  ██║██╔════╝
+  ███████║   ██║   ██║      ███████║███████╗
+  ██╔══██║   ██║   ██║      ╚════██║╚════██║
+  ██║  ██║   ██║   ███████╗      ██║███████║
+  ╚═╝  ╚═╝   ╚═╝   ╚══════╝      ╚═╝╚══════╝
+
+               SECURITY SUITE
+
+           ◉──────🛡──────◉
+
+            A T L 4 S A P P
+        App Discovery Framework
+ART
 }
-
-# Procura o arquivo oficial: ~/.atl4s/ (suíte) -> templates/ da instalação
-planet_find() {   # <nome> -> caminho
-    local n=$1 d
-    for d in "${ATL4S_TEMPLATES:-}" "$HOME/.atl4s/templates" "$HOME/.atl4s" "$ATL4SAPP_HOME/templates"; do
-        [[ -n $d && -f $d/$n && -r $d/$n && ! -L $d/$n ]] && { printf '%s\n' "$d/$n"; return 0; }
-    done
-    return 1
-}
-
-# Globo estático do banner: gerado por fórmula (simétrico), 21x9, centralizado em 47 colunas.
-# Um planet.txt próprio em ~/.atl4s/templates (ou ATL4S_TEMPLATES) tem prioridade, se couber no terminal.
-planet_static() {
-    local f cols d; cols=$(tput cols 2>/dev/null || echo 80)
-    for d in "${ATL4S_TEMPLATES:-}" "$HOME/.atl4s/templates" "$HOME/.atl4s"; do
-        f="$d/planet.txt"
-        if [[ -n $d && -f $f && -r $f && ! -L $f && $(wc -c <"$f") -lt 8192 ]] && \
-           LC_ALL=C awk -v c="$cols" 'length>c{bad=1} END{exit bad}' "$f" 2>/dev/null; then cat -- "$f"; return 0; fi
-    done
-    PLANET_R=4 planet_frame 0.9 | sed 's/^/             /; s/[[:space:]]*$//'
-}
-
-# Quadro do globo girando (projeção ortográfica + textura procedural).
-planet_frame() {   # $1 = deslocamento de longitude (rad)
-    LC_ALL=C awk -v off="$1" -v R="$PLANET_R" 'BEGIN{
-        for (y=-R; y<=R; y++) {
-            line=""
-            for (x=-2*R-2; x<=2*R+2; x++) {
-                rx=x/(2*R+2); ry=y/(R+0.6); d=rx*rx+ry*ry
-                if (d>1) { line=line " "; continue }
-                z=sqrt(1-d); lon=atan2(rx,z)+off; lat=atan2(ry,sqrt(1-ry*ry))
-                v=sin(2*lon+1)+cos(3*lat)*sin(3*lon-1)+0.6*sin(5*lon+4*lat)
-                if (d>0.9) ch=":"; else if (v>0.55) ch="#"; else ch="."
-                line=line ch
-            }
-            print line
-        }
-    }'
-}
-
-# Se templates/planet-frames.txt existir (quadros separados por ---FRAME---),
-# ele é usado no lugar da animação procedural — cole ali o globo do ATL4SDNS.
-planet_animate_custom() {
-    local f line cur="" fr cols rows maxw=0 maxh=0 h
-    local -a frames=()
-    f=$(planet_find planet-frames.txt) || return 1
-    [[ $(wc -c <"$f") -lt 524288 ]] || return 1
-    while IFS= read -r line || [[ -n $line ]]; do
-        if [[ $line == '---FRAME---' ]]; then frames+=("$cur"); cur=""; else cur+="$line"$'\n'; fi
-    done <"$f"
-    [[ -n $cur ]] && frames+=("$cur")
-    (( ${#frames[@]} )) || return 1
-    cols=$(tput cols 2>/dev/null || echo 80); rows=$(tput lines 2>/dev/null || echo 24)
-    for fr in "${frames[@]}"; do
-        h=$(printf '%s' "$fr" | wc -l); (( h > maxh )) && maxh=$h
-        line=$(printf '%s' "$fr" | LC_ALL=C awk '{ if (length>m) m=length } END{print m+0}'); (( line > maxw )) && maxw=$line
-    done
-    (( maxw <= cols && maxh + 1 <= rows )) || return 1   # não cabe: usa o procedural
-    printf '\033[2J'
-    for fr in "${frames[@]}"; do printf '\033[H%s%s%s' "$C_CYN" "$fr" "$C_RST"; sleep 0.06; done
-    return 0
-}
-
-planet_animate() {
-    [[ -t 1 ]] || return 0
-    local rows; rows=$(tput lines 2>/dev/null || echo 24)
-    (( rows >= 2 * PLANET_R + 8 )) || return 0
-    printf '\033[?25l'
-    if ! planet_animate_custom; then
-        local k off frames=${ANIM_FRAMES:-30}
-        printf '\033[2J'
-        for ((k = 0; k < frames; k++)); do
-            off=$(awk -v k="$k" 'BEGIN{printf "%.3f", k*0.28}')
-            printf '\033[H%s' "$C_CYN"
-            planet_frame "$off" | sed 's/^/      /'
-            printf '%s\n   %sATL4SAPP%s — Atlas Application Discovery\n' "$C_RST" "$C_BLD" "$C_RST"
-            sleep 0.045
-        done
-    fi
-    printf '\033[?25h'
-}
-
-# Wordmark ATL4S (marca da suíte + tag do módulo), já centralizado em 47 colunas.
-# Cor via ATL4S_COLOR (APP = 141). Somente caracteres de largura simples (sem emoji).
-atl4s_wordmark() {
-cat <<'WM'
-    █████╗ ████████╗██╗     ██╗  ██╗███████╗
-   ██╔══██╗╚══██╔══╝██║     ██║  ██║██╔════╝
-   ███████║   ██║   ██║     ███████║███████╗
-   ██╔══██║   ██║   ██║     ╚════██║╚════██║
-   ██║  ██║   ██║   ███████╗     ██║███████║
-   ╚═╝  ╚═╝   ╚═╝   ╚══════╝     ╚═╝╚══════╝
-
-          S E C U R I T Y   S U I T E
-        ─────────────  ◆  ─────────────
-
-                A T L 4 S A P P
-            App Discovery Framework
-WM
-}
-
-# centraliza texto ASCII em 47 colunas
-_center47() { local t=$1 p; p=$(( (47 - ${#t}) / 2 )); (( p < 0 )) && p=0; printf '%*s%s\n' "$p" '' "$t"; }
 
 banner_print() {
-    local art line n=0 wm wmn=0
-    art=$(planet_static)
-    printf '%s' "$C_CYN"
-    while IFS= read -r line; do printf '%s\n' "$line"; n=$((n + 1)); done <<<"$art"
-    printf '%s' "$C_RST"
-    wm=$(atl4s_wordmark)
-    [[ -n $C_BLD ]] && printf '\033[38;5;%sm' "${ATL4S_COLOR:-141}"
-    while IFS= read -r line; do printf '%s\n' "$line"; wmn=$((wmn + 1)); done <<<"$wm"
-    [[ -n $C_BLD ]] && printf '\033[0m'
-    printf '\n%s%s%s\n' "$C_BLD" "$(_center47 "ATL4SAPP v$ATL4SAPP_VERSION | Atlas App Discovery")" "$C_RST"
-    printf '%s%s%s\n\n' "$C_DIM" "$(_center47 "Discover . Classify . Organize . Document")" "$C_RST"
-    BANNER_H=$((n + wmn + 4))
+    local line color=${ATL4S_COLOR:-141} c="" r="" n=0
+    [[ -n $C_BLD ]] && { c=$'\033[38;5;'"$color"'m'; r=$'\033[0m'; }
+    printf '%s' "$c"
+    while IFS= read -r line; do
+        printf '%s\n' "$line"; n=$((n + 1))
+        (( ANIM )) && [[ -t 1 ]] && sleep 0.04
+    done < <(_atl4sapp_lines)
+    printf '%s' "$r"
+    printf '%s  Atlas Security Suite · ATL4SAPP%s  %sv%s%s\n\n' "$C_DIM" "$C_RST" "$C_DIM" "$ATL4SAPP_VERSION" "$C_RST"
+    BANNER_H=$((n + 2))
 }
 
-# Fixa o banner: região de rolagem começa abaixo dele.
-pin_banner() {
-    [[ -t 1 ]] || return 0
-    local rows; rows=$(tput lines 2>/dev/null) || return 0
-    (( rows > BANNER_H + 10 )) || return 0
-    printf '\033[%d;%dr\033[%d;1H' $((BANNER_H + 1)) "$rows" $((BANNER_H + 1))
-    PINNED=1
-}
-
-unpin_banner() {
-    if (( PINNED )) && [[ -t 1 ]]; then
-        local rows; rows=$(tput lines 2>/dev/null || echo 24)
-        printf '\033[r\033[%d;1H\n' "$rows"
-    fi
-    PINNED=0
-}
+pin_banner() { :; }                 # mantido por compatibilidade (o banner não é mais fixado)
+unpin_banner() { PINNED=0; return 0; }
 
 show_banner() {
     (( QUIET || ! SHOW_BANNER )) && return 0
-    if [[ -t 1 ]]; then
-        (( ANIM )) && planet_animate
-        printf '\033[2J\033[H'
-        banner_print
-        pin_banner
-    else
-        banner_print
-    fi
+    banner_print
 }
 
 # ----------------------------------------------------------------------------
@@ -279,7 +171,7 @@ MODOS
       --continuous          repete a cada continuous.interval (ex.: 6h)
       --interval DUR        intervalo (30s|15m|6h|1d)   --max-runs N
       --json --csv --html   exporta relatórios em reports/<ts>/
-      --no-banner --no-color  (animação do planeta: só com --animation)
+      --no-banner --no-color  (--animation: revelação do banner linha a linha)
 
 MAPA DO SITE (apps/<app>/sitemap/index.html — pastas, organograma e lista; editável)
       --no-sitemap          não gera o mapa           --sitemap-interval SEG  atualização ao vivo (padrão 5)
@@ -347,8 +239,6 @@ run_check() {
     done
     printf '\n'
     printf 'bash: %s | home: %s\n' "$BASH_VERSION" "$ATL4SAPP_HOME"
-    if f=$(planet_find planet.txt); then printf 'planet.txt: %s\n' "$f"; else printf 'planet.txt: embutido (fallback)\n'; fi
-    if f=$(planet_find planet-frames.txt); then printf 'planet-frames.txt: %s\n' "$f"; else printf 'planet-frames.txt: animação procedural (fallback)\n'; fi
     (( fail )) && { printf '\n%sStatus: dependências essenciais ausentes.%s\n' "$C_RED" "$C_RST"; return 1; }
     printf '\n%sStatus: pronto.%s\n' "$C_GRN" "$C_RST"
     return 0
