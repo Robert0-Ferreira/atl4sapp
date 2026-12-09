@@ -1,4 +1,4 @@
-# ATL4SAPP v1.1 — Atlas Application Discovery
+# ATL4SAPP v1.6 — Atlas Application Discovery
 
 Módulo 2 da suíte ATL4S (após ATL4SDNS). **Descobrir. Classificar. Organizar. Documentar.**
 Não faz varredura de vulnerabilidades (reservada ao futuro ATL4SVULN); apenas gera saídas estruturadas para ele.
@@ -40,7 +40,14 @@ atl4sdns normal && atl4sapp --profile normal      # ou: atl4sdns normal --then-a
 ```
 O ATL4SAPP lê `all-alive.txt` (gerado pelo ATL4SDNS) e respeita `inputs/exclude.txt`.
 
-## Mapa do site (v1.3)
+## Novidades da v1.6
+- **HTTP e HTTPS sempre testados separadamente** (`PROBE_BOTH_SCHEMES=1`): evita perder o caso em que o HTTPS leva a um site diferente do HTTP.
+- **Mapa do site**: HTTP e HTTPS da mesma URL no mesmo nó, com selos por esquema e alerta `⚠` de divergência (um esquema não responde, redireciona para outro host, título/tamanho muito diferentes).
+- **Informações da página** (título, servidor, tecnologias, tamanho, content-type, tempo, IP, CDN) e **screenshots do GoWitness** no painel; Lista em tabela, novos filtros e exportação CSV.
+- O mapa **é atualizado a cada execução, não recriado**: `seen.tsv`, `checks.tsv` e `sitemap-edits.tsv` acumulam o histórico.
+- Projeto compartilhado com o ATL4SDNS (v1.5): mesma pasta, `all-alive.txt` e `inputs/exclude.txt`.
+
+## Mapa do site
 Cada app (domínio/subdomínio) ganha `apps/<app>/sitemap/index.html`: árvore de pastas, organograma e lista de todas as URLs achadas. A página **atualiza sozinha durante a descoberta** e é **editável** (adicionar/remover URL ou pasta inteira, notas, desfazer, exportar/importar).
 
 ```bash
