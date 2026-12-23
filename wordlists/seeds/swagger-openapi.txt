@@ -1,0 +1,20 @@
+# Swagger / OpenAPI / API docs
+swagger-ui.html
+swagger-ui/
+swagger/index.html
+swagger/
+swagger.json
+swagger.yaml
+v2/api-docs
+v3/api-docs
+api-docs
+api-docs.json
+openapi.json
+openapi.yaml
+redoc
+redoc.html
+api/swagger.json
+api/openapi.json
+api/docs
+api/v1/swagger.json
+.well-known/openapi

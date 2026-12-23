@@ -1,0 +1,11 @@
+# Grafana
+login
+api/health
+api/org
+api/datasources
+api/dashboards/home
+api/search
+api/admin/settings
+api/user
+public/
+metrics

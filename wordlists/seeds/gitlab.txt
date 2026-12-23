@@ -1,0 +1,13 @@
+# GitLab
+users/sign_in
+explore
+help
+api/v4/version
+api/v4/projects
+api/v4/users
+-/health
+-/readiness
+-/liveness
+-/metrics
+admin
+dashboard

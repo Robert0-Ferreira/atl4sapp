@@ -1,0 +1,9 @@
+# Next.js
+_next/static/
+_next/data/
+api/
+api/hello
+api/auth/session
+api/auth/providers
+next.config.js
+__nextjs_original-stack-frame

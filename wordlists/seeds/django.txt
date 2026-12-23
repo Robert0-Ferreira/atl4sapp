@@ -1,0 +1,9 @@
+# Django
+admin/
+admin/login/
+api/
+api-auth/
+static/admin/
+__debug__/
+api/token/
+api/schema/

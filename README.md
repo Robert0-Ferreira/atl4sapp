@@ -1,4 +1,4 @@
-# ATL4SAPP v1.13.0 — Atlas Application Discovery
+# ATL4SAPP v1.14.0 — Atlas Application Discovery
 
 Módulo 2 da suíte ATL4S (após ATL4SDNS). **Descobrir. Classificar. Organizar. Documentar.**
 Não faz varredura de vulnerabilidades (reservada ao futuro ATL4SVULN); apenas gera saídas estruturadas para ele.

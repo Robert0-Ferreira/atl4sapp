@@ -25,6 +25,8 @@ discovery_stage1() {
         tool_args katana
         cmd=("${TOOL_BIN[katana]}" -silent -nc -list "$live" -d "$CRAWL_DEPTH" -c "$THREADS" -timeout 15
              -ef "$STATIC_EXT_EXCLUDE" -cs "$scope_re" -do)
+        # headless + crawl de JS: alcança rotas client-side (hash routes de SPA) e XHR dinâmicos
+        (( ${KATANA_HEADLESS:-0} )) && cmd+=(-headless -jc -no-sandbox)
         local excl; excl=$(katana_exclude_regex)
         [[ -n $excl ]] && cmd+=(-cos "$excl")
         (( REDIRECTS == 0 )) && cmd+=(-dr)
@@ -126,13 +128,44 @@ _seclists_content_wordlist() {
 # quando o fingerprint do host (technologies.txt) bate. As de ORDS/APEX e JBoss/WildFly vêm com o
 # ATL4SAPP; as demais (mais pesadas) só entram se existirem em CONTENT_WORDLIST_DIR (pasta própria
 # do usuário, configurável — ver CONTENT_WORDLIST_DIR em config/atl4sapp.conf).
+# Mapa tecnologia->seeds (templates/tech-seed-map.tsv), carregado uma vez.
+declare -ga _TS_RE=() _TS_SEEDS=()
+_load_tech_seed_map() {
+    (( ${#_TS_RE[@]} )) && return 0
+    local f="$ATL4SAPP_HOME/templates/tech-seed-map.tsv" re seeds
+    [[ -r $f ]] || return 0
+    while IFS=$'\t' read -r re seeds; do
+        [[ -z $re || $re == \#* ]] && continue
+        _TS_RE+=("$re"); _TS_SEEDS+=("$seeds")
+    done <"$f"
+    return 0
+}
+
+# _cat_seed <nome>: imprime wordlists/seeds/<nome>.txt (ou legado wordlists/tech-<nome>.txt), se existir.
+_cat_seed() {
+    local n=$1 f
+    for f in "$ATL4SAPP_HOME/wordlists/seeds/$n.txt" "$ATL4SAPP_HOME/wordlists/tech-$n.txt"; do
+        [[ -r $f ]] && { cat -- "$f"; return 0; }
+    done
+    return 0
+}
+
+# Soma seeds por tecnologia, orientado a dados (tech-seed-map.tsv) casando contra o fingerprint
+# (technologies.txt). __always__ entra em todo app. As wordlists grandes externas do usuário
+# (CONTENT_WORDLIST_DIR) continuam somando por tecnologia logo abaixo.
 _tech_wordlists_for_app() {
     (( TECH_WORDLIST )) || return 0
     local tf="$RUN_DIR/technologies/technologies.txt" sig d="${CONTENT_WORDLIST_DIR:-}" f
     [[ -r $tf ]] || return 0
     sig=$(tr '[:upper:]' '[:lower:]' <"$tf")
-    [[ $sig == *ords* || $sig == *apex* || $sig == *oracle* ]] && [[ -r $ATL4SAPP_HOME/wordlists/tech-ords-apex.txt ]] && cat -- "$ATL4SAPP_HOME/wordlists/tech-ords-apex.txt"
-    [[ $sig == *wildfly* || $sig == *jboss* ]] && [[ -r $ATL4SAPP_HOME/wordlists/tech-jboss-wildfly.txt ]] && cat -- "$ATL4SAPP_HOME/wordlists/tech-jboss-wildfly.txt"
+    _load_tech_seed_map
+    local i s; local -a ss=()
+    for i in "${!_TS_RE[@]}"; do
+        if [[ ${_TS_RE[$i]} == __always__ ]] || [[ $sig =~ ${_TS_RE[$i]} ]]; then
+            IFS=',' read -ra ss <<<"${_TS_SEEDS[$i]}"
+            for s in "${ss[@]}"; do [[ -n $s ]] && _cat_seed "$s"; done
+        fi
+    done
     [[ -n $d && -d $d ]] || return 0
     if [[ $sig == *wordpress* || $sig == *wp-content* ]]; then
         for f in wp-content.txt wp-plugins.fuzz.txt wordpress.fuzz.txt wordpress-random.txt; do

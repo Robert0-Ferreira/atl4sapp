@@ -1,0 +1,10 @@
+# GraphQL
+graphql
+graphql/console
+graphiql
+graphql/schema
+api/graphql
+v1/graphql
+playground
+altair
+subscriptions

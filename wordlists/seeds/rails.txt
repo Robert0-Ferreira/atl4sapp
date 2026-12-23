@@ -1,0 +1,8 @@
+# Ruby on Rails
+rails/info/routes
+rails/info/properties
+rails/mailers
+config/database.yml
+config/secrets.yml
+sidekiq
+users/sign_in
