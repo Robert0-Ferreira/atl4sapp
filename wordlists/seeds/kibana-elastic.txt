@@ -1,0 +1,11 @@
+# Kibana / Elasticsearch
+app/kibana
+api/status
+api/saved_objects/_find
+_cat/indices
+_cat/health
+_cluster/health
+_nodes
+_search
+app/dev_tools
+status

@@ -1,0 +1,8 @@
+# Joomla
+administrator/
+administrator/index.php
+configuration.php-dist
+language/en-GB/en-GB.xml
+README.txt
+htaccess.txt
+api/index.php

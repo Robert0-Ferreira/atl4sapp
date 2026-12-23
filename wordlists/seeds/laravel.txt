@@ -1,0 +1,11 @@
+# Laravel
+telescope
+telescope/requests
+horizon
+horizon/api/stats
+_ignition/health-check
+_ignition/execute-solution
+storage/logs/laravel.log
+public/storage
+api/user
+login

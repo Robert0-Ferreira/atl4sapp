@@ -1,0 +1,27 @@
+# ATL4SAPP :: tech-seed-map.tsv
+# assinatura-regex (minusculas, casada contra technologies/technologies.txt)<TAB>seeds
+# seeds = nomes sob wordlists/seeds/<nome>.txt (ou legado wordlists/tech-<nome>.txt), separados por virgula.
+# __always__ entra em todo app (exposicao VCS/.env, specs de API) — alto valor, tech-agnostico.
+# Varias linhas podem casar: todos os seeds correspondentes somam ao conjunto prioritario.
+__always__	exposure,swagger-openapi,graphql
+openam|forgerock|opensso	openam
+keycloak	keycloak
+spring boot|spring-boot|springboot|whitelabel error|spring	spring-actuator
+tomcat|coyote|apache tomcat	tomcat-manager
+jenkins	jenkins
+gitlab	gitlab
+grafana	grafana
+kibana|elasticsearch|elastic	kibana-elastic
+kubernetes|kubelet|k8s	kubernetes
+wildfly|jboss|undertow	jboss-wildfly
+ords|apex|oracle	ords-apex
+wordpress|wp-content	wordpress
+drupal	drupal
+joomla	joomla
+laravel	laravel
+django	django
+ruby on rails|rails|phusion passenger	rails
+express|node\.js	express
+next\.js|nextjs	nextjs
+phpmyadmin	phpmyadmin
+adminer	adminer

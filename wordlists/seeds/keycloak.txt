@@ -1,0 +1,12 @@
+# Keycloak
+auth/
+auth/realms/master
+auth/realms/master/.well-known/openid-configuration
+auth/realms/master/protocol/openid-connect/token
+auth/realms/master/protocol/openid-connect/auth
+auth/realms/master/protocol/openid-connect/certs
+auth/admin/
+auth/admin/master/console/
+realms/master/.well-known/openid-configuration
+realms/master/protocol/openid-connect/certs
+admin/master/console/

@@ -1,0 +1,14 @@
+# Jenkins
+login
+api/json
+script
+scriptText
+manage
+systemInfo
+configure
+asynchPeople/api/json
+computer/api/json
+pluginManager/api/json
+credentials/
+whoAmI/
+cli

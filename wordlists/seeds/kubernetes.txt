@@ -1,0 +1,14 @@
+# Kubernetes API / kubelet
+api
+api/v1
+apis
+version
+healthz
+livez
+readyz
+metrics
+openapi/v2
+api/v1/namespaces
+api/v1/pods
+api/v1/secrets
+.well-known/openid-configuration

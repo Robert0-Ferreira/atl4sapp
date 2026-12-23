@@ -1,0 +1,27 @@
+# Spring Boot Actuator
+actuator
+actuator/health
+actuator/info
+actuator/env
+actuator/beans
+actuator/mappings
+actuator/configprops
+actuator/metrics
+actuator/httptrace
+actuator/threaddump
+actuator/heapdump
+actuator/loggers
+actuator/scheduledtasks
+actuator/caches
+actuator/conditions
+actuator/auditevents
+actuator/gateway/routes
+env
+health
+info
+metrics
+trace
+beans
+mappings
+jolokia
+jolokia/list

@@ -1,0 +1,11 @@
+# Apache Tomcat
+manager/html
+manager/status
+manager/text/list
+manager/jmxproxy
+host-manager/html
+host-manager/text/list
+examples/servlets/
+examples/jsp/
+docs/
+sample/

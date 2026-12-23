@@ -1,0 +1,11 @@
+# Drupal
+user/login
+CHANGELOG.txt
+core/CHANGELOG.txt
+sites/default/settings.php
+sites/default/files/
+node/1
+jsonapi
+rest/session/token
+update.php
+install.php

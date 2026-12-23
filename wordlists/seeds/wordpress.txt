@@ -1,0 +1,13 @@
+# WordPress
+wp-login.php
+wp-admin/
+wp-content/
+wp-includes/
+wp-json/
+wp-json/wp/v2/users
+wp-config.php.bak
+xmlrpc.php
+wp-cron.php
+readme.html
+wp-content/debug.log
+wp-content/uploads/
